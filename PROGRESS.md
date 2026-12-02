@@ -10,6 +10,12 @@
 
 ## 紀錄（新到舊）
 
+### 2026-12-03 Cloudflare Tunnel 上線確認
+
+- ballast 那邊通知：`https://banking-agent.brianbrooks.dev` → 伺服器 `127.0.0.1:3300` 已上線，前面有 Cloudflare Access（白名單 email＋一次性驗證碼）；未登入會導到 Access 登入頁，已列進 ballast 的 `check_public_exposure.sh` 定期檢查。
+- 檢查本專案：沒有任何 Host／Origin 檢查（沒有 TrustedHostMiddleware、CORS 設定；前端用相對路徑 `/api` 同源呼叫），**不需要加允許來源，也不用重建**。
+- 在伺服器模擬 cloudflared 的 header（`Host: banking-agent.brianbrooks.dev`、`X-Forwarded-Proto: https`、`X-Forwarded-For`、`Cf-Connecting-Ip`、`Origin`）實測：`GET /` 200、`/api/health` 正常、建 session＋一輪對話完成。仍只綁 `127.0.0.1:3300`。
+
 ### 2026-12-03 依 repo-docs-workflow skill 檢查文件
 
 - 拿 skill 的 README／PROGRESS／ARCHITECTURE／CLAUDE.md 規格逐項比對，補上缺口（只改文件與檢查程式的註解，沒改程式行為）：
