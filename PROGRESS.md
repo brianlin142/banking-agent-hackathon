@@ -23,7 +23,10 @@
 - 測試：`bash scripts/run_checks.sh` 全部通過（T-HN-001～006、008）。
 - 筆電：`docker compose up --build` 可開 `http://localhost:3300`，mock 模式。
 - GitHub：`https://github.com/brianlin142/banking-agent-hackathon`（公開）。
-- 伺服器部署與 T-HN-007：見下一則更新。
+- 伺服器部署（commit `0d1cd76`）：`bash scripts/deploy_remote.sh` → clone 到 `~/banking-agent-hackathon`、build、啟動，健康檢查通過。部署前確認 3300 沒被佔用，**沿用 3300，不用改 Cloudflare 路由**。伺服器沒有 `.env` → mock 模式。
+- T-HN-007（伺服器上 `bash scripts/check_server_isolation.sh`）**通過**：3000 → 307、3100 → 307、3200 → 200（與部署前相同）；ballast 6 個容器、radar 1 個容器照常執行；本專案只綁 `127.0.0.1:3300`。伺服器上打一輪 mock 對話正常。
+- 對外網址 `https://banking-agent.brianbrooks.dev` 回 302 導向 Cloudflare Access 登入頁（路由與 Access 生效；登入後的畫面需人工確認）。
+- 部署腳本小修：健康檢查等待時不再印出「連線被重設」的雜訊；修完再部署一次，確認腳本可重複執行。
 
 ## 整合時的判斷
 

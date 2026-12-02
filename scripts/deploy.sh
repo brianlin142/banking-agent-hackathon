@@ -33,7 +33,7 @@ docker compose -p "${PROJECT}" up -d --build --remove-orphans
 
 # 4. 健康檢查
 for i in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:${PORT}/api/health"; then
+  if curl -fs "http://127.0.0.1:${PORT}/api/health" 2>/dev/null; then
     echo
     echo "==> 部署完成：http://127.0.0.1:${PORT}（$(git rev-parse --short HEAD)）"
     exit 0

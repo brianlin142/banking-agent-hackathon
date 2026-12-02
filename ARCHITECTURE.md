@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋工具註冊表＋記憶體中的假銀行資料）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-03
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：（無，第一個 commit）
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`0d1cd76`
 
 ## 1. 鳥瞰
 
@@ -226,7 +226,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `scripts/generate_data.py` | 產生假資料（F-04） | `build(seed)`、`write(data, out)`；參數 `--seed`、`--out`；期間 2026-06-01～2026-11-30；個人 20、企業 10 |
 | `scripts/check_architecture.py` | T-HN-008 | 檢查本檔「目錄地圖」涵蓋所有 git 追蹤的檔案與資料夾 |
 | `scripts/run_checks.sh` | 本機一次跑完檢查 | check_architecture＋pytest |
-| `scripts/deploy.sh` | 伺服器部署（F-07） | 在伺服器 repo 內執行：讀 `.env` 的 `HOST_PORT` → port 被別人佔用就停 → `git pull --ff-only` → `docker compose -p banking-agent-hackathon up -d --build --remove-orphans` → 健康檢查 |
+| `scripts/deploy.sh` | 伺服器部署（F-07） | 在伺服器 repo 內執行：讀 `.env` 的 `HOST_PORT` → port 被別人佔用就停 → `git pull --ff-only` → `docker compose -p banking-agent-hackathon up -d --build --remove-orphans` → 健康檢查（最多等 60 秒，啟動中的連線錯誤不顯示） |
 | `scripts/deploy_remote.sh` | 從筆電觸發部署 | `ssh` 到 `DEPLOY_HOST`（預設 brianlin142@ballast-server.local），第一次 `git clone` 到 `~/banking-agent-hackathon`，再跑 `deploy.sh` |
 | `scripts/check_server_isolation.sh` | T-HN-007 | 在伺服器跑：3000/3100/3200 有回應、ballast 與 radar 容器在跑、本專案健康檢查 200、只監聽 127.0.0.1 |
 
