@@ -1,0 +1,182 @@
+"""離線 mock provider（架構鐵律 2 的 demo 保險）：不需要網路與金鑰，依關鍵字走固定劇本。
+
+劇本：看這一輪使用者的問題決定要依序呼叫哪些工具，每次回一個工具呼叫；
+工具都跑完後，把工具結果整理成一段回覆。
+  - 轉帳：get_account_balance → list_payees → transfer_funds（會跳確認卡）
+  - 支出／平均／分析：get_recent_transactions → calculate_spending_stats
+  - 交易／明細：get_recent_transactions
+  - 餘額／存款：get_account_balance
+  - 其他：說明能做什麼（不呼叫工具）
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from ..types import LLMResponse, Message, ToolCall, ToolSpec
+
+THOUGHTS = {
+    "get_account_balance": "先查您的帳戶餘額。",
+    "list_payees": "轉帳只能轉給約定收款人，先查約定收款人名單。",
+    "transfer_funds": "資料齊了，準備轉帳；這會動到錢，要請您先在畫面上確認。",
+    "get_recent_transactions": "先把近期的交易明細拉出來看。",
+    "calculate_spending_stats": "用交易資料計算月平均支出和主要花費類別。",
+}
+
+
+def _plan(question: str) -> list[str]:
+    q = question
+    if "轉帳" in q or re.search(r"轉\s*[\d一二三四五六七八九十百千萬]", q) or "匯款" in q:
+        return ["get_account_balance", "list_payees", "transfer_funds"]
+    if any(k in q for k in ("支出", "花", "平均", "分析", "建議", "預算", "省錢")):
+        return ["get_recent_transactions", "calculate_spending_stats"]
+    if any(k in q for k in ("交易", "明細", "紀錄", "記錄", "帳單")):
+        return ["get_recent_transactions"]
+    if any(k in q for k in ("餘額", "存款", "多少錢", "帳戶")):
+        return ["get_account_balance"]
+    return []
+
+
+def _parse_amount(text: str) -> int:
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(萬|千)?", text)
+    if not m:
+        return 1000
+    value = float(m.group(1).replace(",", ""))
+    unit = {"萬": 10000, "千": 1000}.get(m.group(2) or "", 1)
+    return int(value * unit)
+
+
+def _text_of(msg: Message) -> str:
+    content = msg["content"]
+    if isinstance(content, str):
+        return content
+    return "".join(b.get("text", "") for b in content if b.get("type") == "text")
+
+
+def _current_turn(messages: list[Message]) -> tuple[str, list[dict], dict[str, dict]]:
+    """找出這一輪的問題、這一輪已經呼叫過的工具、以及工具結果（以 tool_use_id 對應）。"""
+    start = 0
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i]["role"] == "user" and _text_of(messages[i]).strip():
+            start = i
+            break
+    question = _text_of(messages[start])
+    calls: list[dict] = []
+    results: dict[str, dict] = {}
+    for msg in messages[start:]:
+        if isinstance(msg["content"], str):
+            continue
+        for b in msg["content"]:
+            if b.get("type") == "tool_use" and msg["role"] == "assistant":
+                calls.append(b)
+            elif b.get("type") == "tool_result":
+                results[b["tool_use_id"]] = b
+    return question, calls, results
+
+
+def _load(result_block: dict) -> dict[str, Any]:
+    try:
+        data = json.loads(result_block.get("content") or "{}")
+        return data if isinstance(data, dict) else {"value": data}
+    except (TypeError, ValueError):
+        return {"error": result_block.get("content")}
+
+
+def _money(n: int) -> str:
+    return f"NT${n:,}"
+
+
+def _compose_reply(calls: list[dict], results: dict[str, dict]) -> str:
+    parts: list[str] = []
+    if any(c["name"] == "transfer_funds" for c in calls):  # 轉帳流程只回報轉帳結果
+        calls = [c for c in calls if c["name"] == "transfer_funds"]
+    for call in calls:
+        block = results.get(call["id"])
+        if not block:
+            continue
+        data = _load(block)
+        name = call["name"]
+        if block.get("is_error") or "error" in data:
+            parts.append(f"這一步沒有成功：{data.get('error', '未知錯誤')}")
+            continue
+        if name == "get_account_balance":
+            lines = [f"- {a['type']} {a['account_number']}：{_money(a['balance'])}" for a in data["accounts"]]
+            parts.append(f"截至 {data['as_of']}，您的帳戶餘額：\n" + "\n".join(lines) + f"\n合計 {_money(data['total_balance'])}。")
+        elif name == "get_recent_transactions" and len(calls) == 1:
+            lines = [f"- {t['date']} {t['description']}（{t['category']}）{'+' if t['amount'] > 0 else ''}{t['amount']:,}"
+                     for t in data["transactions"][:8]]
+            parts.append(f"近 {data['days']} 天共有 {data['total_count']} 筆交易，最近幾筆：\n" + "\n".join(lines))
+        elif name == "calculate_spending_stats":
+            tops = "、".join(f"{c['category']} {_money(c['monthly_average'])}/月" for c in data["top_categories"][:3])
+            net = data["average_monthly_net"]
+            advice = ("每月還有結餘，可以考慮把一部分自動轉存到儲蓄帳戶。" if net > 0
+                      else "支出已經超過收入，建議先從最大的支出類別設定預算。")
+            parts.append(
+                f"{data['period']} 這 {data['months']} 個月：\n"
+                f"- 平均每月支出 {_money(data['average_monthly_spending'])}\n"
+                f"- 平均每月收入 {_money(data['average_monthly_income'])}\n"
+                f"- 平均每月淨額 {_money(net)}\n"
+                f"花最多的是：{tops}。{advice}"
+            )
+        elif name == "transfer_funds":
+            if data.get("status") == "completed":
+                parts.append(f"轉帳完成：已從 {data['from_account']} 轉 {_money(data['amount'])} 給 {data['payee']}，"
+                             f"交易編號 {data['transaction_id']}，轉帳後餘額 {_money(data['balance_after'])}。")
+            else:
+                parts.append("好的，這筆轉帳已經取消，沒有扣款。還有其他需要幫忙的嗎？")
+    return "\n\n".join(parts) or "我查好了，但沒有可以整理的結果。"
+
+
+class MockProvider:
+    name = "mock"
+    model = "mock-script-v1"
+
+    def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
+        question, calls, results = _current_turn(messages)
+        plan = [n for n in _plan(question) if n in {t.name for t in tools}]
+
+        # 使用者取消了動作 → 不再往下做
+        cancelled = any(_load(results[c["id"]]).get("status") == "cancelled_by_user" for c in calls if c["id"] in results)
+        done_names = [c["name"] for c in calls]
+        remaining = [n for n in plan if n not in done_names]
+        last_failed = bool(calls) and results.get(calls[-1]["id"], {}).get("is_error")
+
+        if remaining and not cancelled and not last_failed:
+            name = remaining[0]
+            call_id = f"mock_{len(messages)}_{name}"
+            args = self._args_for(name, question, calls, results)
+            thought = THOUGHTS.get(name, "")
+            content = ([{"type": "text", "text": thought}] if thought else []) + [
+                {"type": "tool_use", "id": call_id, "name": name, "input": args}
+            ]
+            return LLMResponse(content=content, text=thought, tool_calls=[ToolCall(call_id, name, args)],
+                               stop_reason="tool_use", provider=self.name, model=self.model)
+
+        if not plan:
+            reply = ("（離線示範模式）我可以幫您：查帳戶餘額、查近期交易、分析每月平均支出、轉帳給約定收款人。"
+                     "試試看：「我的帳戶還有多少錢？」或「幫我分析最近三個月的支出」。")
+        else:
+            reply = _compose_reply(calls, results)
+        return LLMResponse(content=[{"type": "text", "text": reply}], text=reply, stop_reason="end_turn",
+                           provider=self.name, model=self.model)
+
+    @staticmethod
+    def _args_for(name: str, question: str, calls: list[dict], results: dict[str, dict]) -> dict[str, Any]:
+        if name == "get_recent_transactions":
+            return {"days": 30, "limit": 15}
+        if name == "calculate_spending_stats":
+            m = re.search(r"(\d|一|二|兩|三|四|五|六)\s*個?月", question)
+            months = {"一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6}.get(m.group(1), None) if m else None
+            if m and months is None:
+                months = int(m.group(1))
+            return {"months": months or 3}
+        if name == "transfer_funds":
+            payees: list[dict] = []
+            for c in calls:
+                if c["name"] == "list_payees" and c["id"] in results:
+                    payees = _load(results[c["id"]]).get("payees", [])
+            chosen = next((p for p in payees if any(k in question for k in re.split(r"[ （）()]", p["name"]) if len(k) >= 2)),
+                          payees[0] if payees else {"name": ""})
+            return {"payee": chosen["name"], "amount": _parse_amount(question), "memo": "Agent 代辦轉帳"}
+        return {}

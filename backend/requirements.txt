@@ -1,0 +1,7 @@
+# 執行時需要的套件（Docker 映像檔與本機開發共用）
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+# 只有 LLM 閘道（backend/app/llm/providers/）可以 import 下面兩個
+anthropic==2.16.0
+boto3==1.44.17

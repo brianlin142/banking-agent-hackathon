@@ -1,0 +1,50 @@
+import type { AgentEvent, CustomerDetail, CustomerSummary, Health } from "./types";
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  health: () => fetch("/api/health").then((r) => json<Health>(r)),
+  customers: () => fetch("/api/customers").then((r) => json<CustomerSummary[]>(r)),
+  customer: (id: string) => fetch(`/api/customers/${id}`).then((r) => json<CustomerDetail>(r)),
+  createSession: (customer_id: string) =>
+    fetch("/api/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customer_id }),
+    }).then((r) => json<{ session_id: string }>(r)),
+  reset: () => fetch("/api/reset", { method: "POST" }).then((r) => json<{ status: string }>(r)),
+};
+
+/** POST 之後逐行讀 NDJSON 事件，每讀到一個就呼叫 onEvent（步驟面板即時更新）。 */
+export async function streamEvents(url: string, body: unknown, onEvent: (e: AgentEvent) => void): Promise<void> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok || !res.body) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(detail.detail ?? `HTTP ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (line) onEvent(JSON.parse(line) as AgentEvent);
+    }
+  }
+  if (buffer.trim()) onEvent(JSON.parse(buffer) as AgentEvent);
+}

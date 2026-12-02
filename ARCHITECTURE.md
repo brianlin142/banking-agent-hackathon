@@ -1,0 +1,370 @@
+# ARCHITECTURE：程式現在長怎樣
+
+## 0. 開頭
+
+一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋工具註冊表＋記憶體中的假銀行資料）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
+
+- 最後更新：2026-12-03
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：（無，第一個 commit）
+
+## 1. 鳥瞰
+
+```
+瀏覽器（React）
+  │  GET /  靜態檔、GET/POST /api/*（chat 與 actions 回 NDJSON 串流）
+  ▼
+FastAPI  backend/app/main.py ──────────────────────────────┐
+  │                                                         │
+  ├─ Agent 迴圈 backend/app/agent/loop.py                   │
+  │    ├─ LLM 閘道 backend/app/llm/gateway.py               │
+  │    │    └─ provider：bedrock（boto3 Converse）/ anthropic（Anthropic SDK）/ mock（離線劇本）
+  │    ├─ 工具註冊表 backend/app/tools/registry.py ──► 各工具檔
+  │    └─ Session（記憶體）backend/app/agent/session.py    │
+  └─ BankStore（記憶體）backend/app/bank/store.py ◄─ data/seed/*.json（啟動時載入）
+```
+
+| 元件 | 技術與版本 | 資料夾 | 負責什麼 |
+|---|---|---|---|
+| 前端 | React 19.3、TypeScript 7、Vite 8 | `frontend/` | 對話區、Agent 步驟面板、確認卡、示範客戶切換、重置 |
+| API 伺服器 | Python 3.12、FastAPI 0.165、uvicorn 0.55 | `backend/app/main.py` | REST 路由、NDJSON 串流、提供前端靜態檔 |
+| Agent 迴圈 | 純 Python | `backend/app/agent/` | 模型 ↔ 工具的多步迴圈、確認卡暫停與續跑、session |
+| LLM 閘道 | anthropic 2.16、boto3 1.44 | `backend/app/llm/` | 全專案唯一呼叫模型的出口；三種 provider |
+| 工具 | 純 Python | `backend/app/tools/` | 註冊表＋5 個示範工具 |
+| 假銀行資料 | JSON 檔＋記憶體 store | `data/seed/`、`backend/app/bank/` | 客戶、帳戶、交易、貸款、財報；轉帳只改記憶體 |
+| 產生器與腳本 | Python 3、bash | `scripts/` | 假資料產生、部署、各種檢查 |
+| 部署 | Docker（node:22-alpine → python:3.12-slim）、docker compose | `Dockerfile`、`compose.yaml` | 單一服務 `app`，只綁 127.0.0.1 |
+
+## 2. 目錄地圖
+
+### （根目錄）
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `README.md` | 產品規格、功能清單、鐵律、驗收標準、現況快照 | |
+| `PROGRESS.md` | 進度紀錄、整合時的判斷、待辦 | |
+| `ARCHITECTURE.md` | 本檔：程式結構 | 由 `scripts/check_architecture.py` 檢查涵蓋率 |
+| `CLAUDE.md` | 給 Claude Code 的工作規則 | |
+| `Dockerfile` | 多階段 build：node 打包前端 → python 執行 | 執行 `uvicorn app.main:app --port 3300`；內建 HEALTHCHECK 打 `/api/health` |
+| `compose.yaml` | docker compose 設定 | 專案名 `banking-agent-hackathon`、服務 `app`、`127.0.0.1:${HOST_PORT:-3300}:3300`、`.env` 選用（`required: false`） |
+| `.env.example` | 環境變數欄位清單 | **只有欄位名稱沒有值**（T-HN-006 檢查） |
+| `.gitignore` | git 忽略清單 | `.env`、`.venv/`、`node_modules/`、`frontend/dist/` 等 |
+| `.dockerignore` | Docker build 忽略清單 | 確保 `.env` 不會進映像檔 |
+
+### backend/
+
+這個資料夾做什麼：Python 後端（API、Agent、LLM 閘道、工具、資料 store）與測試。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/` | 後端 | 在此資料夾執行 uvicorn 與 pytest |
+| `backend/requirements.txt` | 執行時套件（固定版本） | fastapi、uvicorn、pydantic、anthropic、boto3 |
+| `backend/requirements-dev.txt` | 開發／測試套件 | 加上 pytest、httpx |
+| `backend/pytest.ini` | pytest 設定 | `testpaths = tests`、`pythonpath = .` |
+
+### backend/app/
+
+這個資料夾做什麼：後端程式本體（Python package `app`）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/` | 後端 package | |
+| `backend/app/__init__.py` | package 標記 | 空檔 |
+| `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON）、`POST /api/reset`；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
+| `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
+
+### backend/app/agent/
+
+這個資料夾做什麼：Agent 迴圈、系統提示詞、對話 session。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/agent/` | Agent | |
+| `backend/app/agent/__init__.py` | package 標記 | 空檔 |
+| `backend/app/agent/loop.py` | Agent 主迴圈 | `run_turn(store, session, text)`：附加使用者訊息（若有未確認動作先視為取消）→ `_loop()`。`_loop()`：最多 `MAX_STEPS=8` 次「呼叫閘道 → 有工具呼叫就執行 → 結果回給模型」；需要確認的工具呼叫 `describe_action` 產生確認卡、存成 `PendingAction`、送 `confirmation_required` 後結束這一輪。`resume(store, session, action_id, approve)`：確認就執行工具、取消就回 `cancelled_by_user`，全部決定後繼續 `_loop()`。事件：`turn_start / thought / tool_call / tool_result / confirmation_required / message / error / done`；狀態：完成 |
+| `backend/app/agent/prompts.py` | 系統提示詞 | `system_prompt(store, customer_id)`：客戶名稱、類型、資料日期、工作規則；狀態：完成 |
+| `backend/app/agent/session.py` | 對話 session（記憶體） | `Session`（messages、call_order、results、pending、lock）、`PendingAction`、`SessionManager.create/get/clear`；狀態：完成（刻意不存檔） |
+
+### backend/app/bank/
+
+這個資料夾做什麼：假銀行資料的讀取與修改。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/bank/` | 資料 store | |
+| `backend/app/bank/__init__.py` | package 標記 | 空檔 |
+| `backend/app/bank/store.py` | `BankStore` | `reload()` 從 `data/seed/*.json` 載入記憶體；查詢：`list_customers`、`get_customer`、`accounts_for`、`get_account`、`transactions_for`、`loans_for`、`financials_for`、`find_payee`；動錢：`check_transfer`（只驗證）、`transfer`（扣款、新增 `LIVE-xxxx` 交易、收款方若是示範帳戶就入帳）；`BankError` 業務錯誤；狀態：完成（變動只在記憶體） |
+
+### backend/app/llm/
+
+這個資料夾做什麼：LLM 閘道，全專案唯一可以 import 模型 SDK 的地方（鐵律 1）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/llm/` | LLM 閘道 | |
+| `backend/app/llm/__init__.py` | package 標記 | 空檔 |
+| `backend/app/llm/gateway.py` | 閘道 | `build_provider(settings)` 依 `LLM_PROVIDER` 延遲 import provider；`LLMGateway.complete(system, messages, tools)` 把供應商錯誤包成 `LLMError`；`get_gateway()`（快取單例）、`reset_gateway()`；狀態：完成 |
+| `backend/app/llm/types.py` | 共用型別 | `ToolSpec`、`ToolCall`、`LLMResponse`（content／text／thoughts／tool_calls／stop_reason）、`LLMError`、`Provider` 介面；對話格式統一用 Anthropic content blocks；狀態：完成 |
+
+### backend/app/llm/providers/
+
+這個資料夾做什麼：三個模型供應商的轉接器。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/llm/providers/` | provider | |
+| `backend/app/llm/providers/__init__.py` | package 標記 | 空檔 |
+| `backend/app/llm/providers/bedrock_provider.py` | AWS Bedrock | `BedrockProvider.complete()`：`boto3.client("bedrock-runtime").converse()`＋`toolConfig`；`_to_converse_messages()` 把內部格式轉成 Converse 格式（丟掉 thinking）；憑證過期回清楚的錯誤訊息；狀態：完成，**尚未用真的 Workshop 憑證測過**（模型 ID 待確認） |
+| `backend/app/llm/providers/anthropic_provider.py` | Anthropic API（備用） | `AnthropicProvider.complete()`：`client.beta.messages.create`，adaptive thinking（摘要顯示在步驟面板）、`output_config.effort`、server-side fallback（`fallbacks="default"`）；回傳的 content blocks 原樣存回對話；狀態：完成，**尚未用真金鑰測過** |
+| `backend/app/llm/providers/mock_provider.py` | 離線劇本（鐵律 2） | `MockProvider.complete()`：依關鍵字決定工具順序（轉帳：餘額→收款人→轉帳；支出：交易→統計；交易；餘額），一次回一個工具呼叫，全部完成後 `_compose_reply()` 整理回覆；使用者取消就停；狀態：**假模型**，完成 |
+
+### backend/app/tools/
+
+這個資料夾做什麼：工具註冊表與示範工具。每個工具一個檔，定義 `TOOL = Tool(...)`，registry 自動掃描。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/tools/` | 工具 | |
+| `backend/app/tools/__init__.py` | package 標記 | 空檔（registry 用 `pkgutil` 掃描這個 package） |
+| `backend/app/tools/registry.py` | 註冊表 | `Tool`（name、description、input_schema、requires_confirmation、handler、summarize、describe_action）、`ToolContext`（store、customer_id）、`validate_tool()`、`load_tools()`（掃描、驗證、檢查重名）、`tool_specs()`；狀態：完成 |
+| `backend/app/tools/get_account_balance.py` | 查帳戶餘額 | 不需確認；回傳帳戶清單與合計 |
+| `backend/app/tools/get_recent_transactions.py` | 查近期交易 | 不需確認；參數 days（≤186）、limit（≤100）、account_id、category |
+| `backend/app/tools/calculate_spending_stats.py` | 計算支出統計 | 不需確認；最近 N 個完整月份的月平均支出／收入／淨額、前 5 大支出類別（排除「自動轉存」） |
+| `backend/app/tools/list_payees.py` | 查約定收款人 | 不需確認 |
+| `backend/app/tools/transfer_funds.py` | 轉帳 | **需要確認**；`describe_action()` 先驗證並產生確認卡（不合法就不跳卡、回錯誤）；`handler()` 呼叫 `store.transfer()` |
+
+### backend/tests/
+
+這個資料夾做什麼：pytest 測試，函式名稱帶測試 ID。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/tests/` | 測試 | 在 `backend/` 跑 `.venv/bin/python -m pytest -q` |
+| `backend/tests/conftest.py` | 共用 fixture | 強制 `LLM_PROVIDER=mock`；`client`（每次重載資料、清 session）、`no_network`（封鎖 socket）、`events_of()`、`new_session()` |
+| `backend/tests/test_mock_offline.py` | T-HN-001 | 斷網下個人與企業客戶各跑一輪，至少 1 個工具呼叫並回覆 |
+| `backend/tests/test_gateway_only.py` | T-HN-002 | 掃描所有程式檔，只有 `backend/app/llm/` 能 import anthropic／boto3 等；mock 模式不會載入 SDK |
+| `backend/tests/test_confirmation.py` | T-HN-003 | 確認前與取消後資料不變；確認後才扣款；同一動作不能確認兩次；沒確認就改問 = 取消 |
+| `backend/tests/test_seed_data.py` | T-HN-004 | 同種子兩次輸出相同；repo 內 `data/seed` 與產生器一致；資料明顯是假的 |
+| `backend/tests/test_tool_registry.py` | T-HN-005 | 每個工具欄位完整；缺欄位會被 `validate_tool` 抓到 |
+| `backend/tests/test_no_secrets.py` | T-HN-006 | 沒有 `.env`、沒有金鑰樣式字串、`.env.example` 只有欄位名稱 |
+| `backend/tests/test_architecture_doc.py` | T-HN-008 | 執行 `scripts/check_architecture.py` 要通過 |
+
+### data/
+
+這個資料夾做什麼：假銀行資料（全部虛構）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `data/` | 資料 | |
+| `data/seed/` | 種子資料 [整批] | 6 個 JSON 檔（`metadata`、`customers`、`accounts`、`transactions`、`loans`、`financials`），由 `python scripts/generate_data.py`（種子 20261203）產生；可手改，但改產生器後要重跑。欄位見第 3 節 |
+
+### docs/
+
+這個資料夾做什麼：計畫、原始指令、交件範本。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `docs/` | 文件 | |
+| `docs/初始化指令_20261203_華南黑客松_huanan-agent.md` | 第一份初始化指令（原文保留） | 文中的 huanan-agent 已改名為 banking-agent-hackathon（見 PROGRESS） |
+| `docs/plan-skeleton.md` | 骨架計畫 | F-01～F-07 與部署的步驟、設計決定 |
+
+### docs/submission/
+
+這個資料夾做什麼：交件準備（F-09），目前是空白範本。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `docs/submission/` | 交件資料 | |
+| `docs/submission/demo-script.md` | Demo 腳本草稿 | 範本＋備援計畫 |
+| `docs/submission/pitch-outline.md` | Pitch 一頁大綱 | 範本 |
+| `docs/submission/video-storyboard.md` | 影片分鏡 | 範本 |
+
+### frontend/
+
+這個資料夾做什麼：Vite＋React＋TypeScript 前端。正式版 `npm run build` 到 `frontend/dist/`（不進 git），由後端提供。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `frontend/` | 前端 | |
+| `frontend/package.json` | npm 設定 | scripts：`dev`（5173）、`build`（`tsc -b && vite build`）、`preview` |
+| `frontend/package-lock.json` | 鎖定版本 | Docker 用 `npm ci` |
+| `frontend/tsconfig.json` | TypeScript 設定 | strict、`noEmit`、`types: ["vite/client"]` |
+| `frontend/vite.config.ts` | Vite 設定 | dev server 把 `/api` 轉到 `127.0.0.1:3300` |
+| `frontend/index.html` | HTML 進入點 | inline SVG favicon |
+
+### frontend/src/
+
+這個資料夾做什麼：前端程式。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `frontend/src/` | 前端原始碼 | |
+| `frontend/src/main.tsx` | React 掛載點 | |
+| `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、customers、customerId、detail、sessionId、items（對話）、turns（步驟）、pending（確認卡）、busy；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`、`reset()`；每輪結束重抓帳戶餘額 |
+| `frontend/src/api.ts` | API 呼叫 | `api.health/customers/customer/createSession/reset`；`streamEvents(url, body, onEvent)` 逐行讀 NDJSON |
+| `frontend/src/types.ts` | 型別 | `AgentEvent`（對應 loop.py 的事件）、`ChatItem`、`PendingCard` 等 |
+| `frontend/src/styles.css` | 樣式 | 左右兩欄、窄螢幕改上下 |
+
+### frontend/src/components/
+
+這個資料夾做什麼：畫面元件。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `frontend/src/components/` | 元件 | |
+| `frontend/src/components/ChatPanel.tsx` | 左側對話區（F-05） | 對話泡泡、確認卡、範例問題按鈕（個人／企業不同）、輸入框 |
+| `frontend/src/components/StepsPanel.tsx` | 右側 Agent 步驟面板（F-05） | `StepsPanel`、`TOOL_LABELS`（工具中文名）；每個工具呼叫顯示參數與結果摘要；自動捲到底 |
+| `frontend/src/components/ConfirmCard.tsx` | 確認卡（F-06） | 欄位表＋「取消」「確認執行」 |
+| `frontend/src/components/CustomerBar.tsx` | 上方列（F-08） | 示範客戶下拉、帳戶餘額、目前 LLM、重置 Demo |
+
+### scripts/
+
+這個資料夾做什麼：產生器、檢查、部署腳本。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `scripts/` | 腳本 | |
+| `scripts/generate_data.py` | 產生假資料（F-04） | `build(seed)`、`write(data, out)`；參數 `--seed`、`--out`；期間 2026-06-01～2026-11-30；個人 20、企業 10 |
+| `scripts/check_architecture.py` | T-HN-008 | 檢查本檔「目錄地圖」涵蓋所有 git 追蹤的檔案與資料夾 |
+| `scripts/run_checks.sh` | 本機一次跑完檢查 | check_architecture＋pytest |
+| `scripts/deploy.sh` | 伺服器部署（F-07） | 在伺服器 repo 內執行：讀 `.env` 的 `HOST_PORT` → port 被別人佔用就停 → `git pull --ff-only` → `docker compose -p banking-agent-hackathon up -d --build --remove-orphans` → 健康檢查 |
+| `scripts/deploy_remote.sh` | 從筆電觸發部署 | `ssh` 到 `DEPLOY_HOST`（預設 brianlin142@ballast-server.local），第一次 `git clone` 到 `~/banking-agent-hackathon`，再跑 `deploy.sh` |
+| `scripts/check_server_isolation.sh` | T-HN-007 | 在伺服器跑：3000/3100/3200 有回應、ballast 與 radar 容器在跑、本專案健康檢查 200、只監聽 127.0.0.1 |
+
+## 3. 資料與儲存
+
+所有種子資料在 `data/seed/`，由 `scripts/generate_data.py` 寫入、`backend/app/bank/store.py` 的 `BankStore.reload()` 讀取。JSON、UTF-8、`indent=1`。金額一律新台幣整數元。
+
+| 檔案 | 內容 | 欄位（型別） |
+|---|---|---|
+| `metadata.json` | 產生資訊（物件） | `seed`(int)、`as_of`(str 日期，Agent 的「今天」)、`period_start`(str)、`generator`(str)、`note`(str)、`counts`(物件) |
+| `customers.json` | 客戶（陣列，30 筆） | 共通：`customer_id`(str，P001～P020／B001～B010)、`type`("individual"／"business")、`name`(str，含「虛構」)、`city`(str)、`phone`(str，0900-000-xxx／02-0000-0xxx)、`email`(str，@example.invalid)、`payees`(陣列：`payee_id`、`name`、`bank`、`account_number`)。個人另有：`national_id`(FAKE-ID-…)、`birth_year`(int)、`occupation`(str)、`monthly_salary`(int)。企業另有：`tax_id`(FAKE-TAX-…)、`owner_name`、`industry`、`founded_year`(int)、`employees`(int) |
+| `accounts.json` | 帳戶（陣列，42 筆） | `account_id`(ACC-客戶-序號)、`customer_id`、`account_number`(DEMO-…)、`type`(活期存款／數位儲蓄帳戶／公司活期存款)、`currency`("TWD")、`opened_date`(str)、`opening_balance`(int，2026-06-01 期初)、`balance`(int，as_of 餘額) |
+| `transactions.json` | 交易（陣列，5238 筆） | `txn_id`(T000001…；執行中新增的是 LIVE-0001…)、`account_id`、`date`(str)、`amount`(int，負=支出)、`category`(str)、`description`(str)、`counterparty`(str)、`balance_after`(int) |
+| `loans.json` | 貸款（陣列） | `loan_id`、`customer_id`、`type`、`principal`、`outstanding`、`annual_rate`(float %)、`term_months`、`monthly_payment`、`start_date`、`status` |
+| `financials.json` | 企業簡易財報（陣列，每家 2024、2025 兩年） | `customer_id`、`year`、`revenue`、`cost_of_goods`、`operating_expenses`、`net_income`、`total_assets`、`total_liabilities`、`cash` |
+
+**執行中的資料**（只在記憶體）：
+
+- `BankStore` 的帳戶餘額與新增交易（轉帳）。
+- `SessionManager` 的 session：對話歷史（Anthropic content blocks 格式）、待確認動作。
+
+**刻意不存的資料**：對話紀錄、轉帳結果、待確認動作都不寫檔、不進資料庫——重啟容器或按「重置 Demo」（`POST /api/reset`）就回到種子狀態，讓 demo 可以重複跑。也不存任何模型金鑰或使用者輸入的個資。
+
+## 4. 流程
+
+### 4.1 開啟頁面
+
+1. 瀏覽器 `GET /` → `main.py` 掛載的 `StaticFiles`（`frontend/dist/index.html`）。
+2. `App.tsx` 的 `useEffect`：`api.health()`（`GET /api/health` → `health()`，`get_gateway()` 建 provider）、`api.customers()`（`GET /api/customers` → `store.list_customers()`）、`startSession("P001")`。
+3. `startSession()`：`POST /api/sessions` → `create_session()` → `SessionManager.create()`；再 `GET /api/customers/{id}` → `customer_detail()` 顯示帳戶餘額。
+
+### 4.2 送出問題（Agent 一輪）
+
+1. `ChatPanel` 送出 → `App.send()` → `streamEvents("/api/chat")`。
+2. `main.chat()` → `_stream()`（取 session 鎖）→ `loop.run_turn()`：有未確認動作就先產生 `cancelled_by_user` 結果；附加使用者訊息。
+3. `loop._loop()`：`get_gateway().complete(system_prompt(...), messages, tool_specs())` → provider（`bedrock_provider` / `anthropic_provider` / `mock_provider`）。
+4. 回覆有工具呼叫：逐一 `tool_call` 事件 → `_run_tool()` → `tools/<tool>.py` 的 `handler(args, ToolContext)` → `BankStore` 查詢 → `tool_result` 事件（摘要來自工具的 `summarize()`）。結果以 `tool_result` blocks 附加為使用者訊息，回到步驟 3。
+5. 沒有工具呼叫：`message` 事件、`done(completed)`。
+6. 前端 `App.handleEvent()` 每收到一個事件就更新 `StepsPanel`（turns）與對話（items）；結束後 `refreshDetail()` 重抓餘額。
+
+### 4.3 需要確認的動作（轉帳）
+
+1. 步驟 4 遇到 `requires_confirmation=True` 的工具（`transfer_funds`）：呼叫 `describe_action()` → `BankStore.check_transfer()` 驗證（只讀）。
+   - 不合法（餘額不足、找不到收款人）：直接回錯誤 `tool_result`，Agent 接著處理，不跳卡。
+   - 合法：建立 `PendingAction`，送 `confirmation_required`（含確認卡內容）與 `done(awaiting_confirmation)`，這一輪結束。**此時資料沒有任何變動。**
+2. 前端 `App.handleEvent()` 把卡片放進 `pending` → `ChatPanel` 顯示 `ConfirmCard`。
+3. 按「確認執行」／「取消」→ `App.decide()` → `POST /api/actions/{action_id}` → `main.decide()` → `loop.resume()`：
+   - 確認：`_run_tool()` → `transfer_funds.handler()` → `BankStore.transfer()`（扣款、新增 LIVE 交易）。
+   - 取消：結果是 `{"status": "cancelled_by_user"}`，不呼叫 handler。
+4. 所有待確認動作都決定後，附加 tool_result 訊息，回到 `_loop()`，模型產生最後回覆。
+5. 沒按確認就直接問新問題：`run_turn()` 把未決動作視為取消。
+
+### 4.4 切換示範客戶／重置
+
+- 切換：`CustomerBar` 下拉 → `App.switchCustomer()` → 建新 session（舊 session 留在記憶體不再使用）。
+- 重置：`CustomerBar`「重置 Demo」→ `POST /api/reset` → `store.reload()`＋`sessions.clear()` → 前端重建 session。
+
+### 4.5 背景工作
+
+- 沒有排程或背景工作。Docker `HEALTHCHECK` 每 30 秒打 `/api/health`。
+
+### 4.6 部署（F-07）
+
+1. 筆電 `bash scripts/deploy_remote.sh` → ssh 到伺服器。
+2. 第一次：`git clone https://github.com/brianlin142/banking-agent-hackathon.git ~/banking-agent-hackathon`。
+3. `scripts/deploy.sh`：讀 `HOST_PORT` → 檢查 port → `git pull --ff-only` → `docker compose -p banking-agent-hackathon up -d --build --remove-orphans` → 輪詢 `/api/health`。
+4. `bash scripts/check_server_isolation.sh`（T-HN-007）。
+
+## 5. 設定與外部服務
+
+### 設定檔
+
+| 檔案 | 用途 |
+|---|---|
+| `.env`（不進 git） | 實際的環境變數值；compose 的 `env_file`（選用）與 `${HOST_PORT}` 替換都讀它 |
+| `.env.example` | 欄位名稱清單 |
+| `compose.yaml` | 服務定義 |
+| `backend/pytest.ini`、`frontend/tsconfig.json`、`frontend/vite.config.ts` | 工具設定 |
+
+### 環境變數
+
+| 名稱 | 用途 | 讀取位置 |
+|---|---|---|
+| `LLM_PROVIDER` | `bedrock` / `anthropic` / `mock`；沒填 = `mock` | `config.py` → `gateway.build_provider()` |
+| `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` | Workshop 臨時憑證 | boto3 自動讀取（`bedrock_provider.py`） |
+| `AWS_REGION`（或 `AWS_DEFAULT_REGION`） | Bedrock region；沒填 = us-east-1 | `config.py` |
+| `BEDROCK_MODEL_ID` | Bedrock 模型 ID（必填，值待確認） | `config.py` |
+| `ANTHROPIC_API_KEY` | Anthropic 金鑰 | anthropic SDK 自動讀取 |
+| `ANTHROPIC_MODEL` | Anthropic 模型；沒填 = `claude-opus-5-5` | `config.py` |
+| `ANTHROPIC_EFFORT` | `low`/`medium`/`high`；沒填 = `low` | `config.py` |
+| `HOST_PORT` | 主機 port（只綁 127.0.0.1）；沒填 = 3300 | `compose.yaml`、`scripts/deploy.sh` |
+| `DATA_DIR` | 種子資料位置；沒填 = `data/seed` | `config.py`（測試或特殊情況用） |
+| `STATIC_DIR` | 前端 build 位置；沒填 = `frontend/dist` | `config.py` |
+| `DEPLOY_HOST`、`REPO_URL` | 覆寫部署目標 | `scripts/deploy_remote.sh` |
+
+### 外部服務
+
+| 服務 | 用途 | 備註 |
+|---|---|---|
+| AWS Bedrock（bedrock-runtime Converse API） | `LLM_PROVIDER=bedrock` 的模型 | Workshop 帳號到 12/4 21:00；只呼叫 API，不建立任何公開資源 |
+| Anthropic API | `LLM_PROVIDER=anthropic` 的備用模型 | 使用 beta `server-side-fallback-2026-07-01` |
+| GitHub | `brianlin142/banking-agent-hackathon`（公開） | 伺服器用 https clone |
+| Cloudflare Tunnel＋Access | `https://banking-agent.brianbrooks.dev` → `http://127.0.0.1:3300`，Access policy `banking-agent-team` | 由林峻丞在 Cloudflare 設定，程式不碰 |
+
+### 部署
+
+- docker compose 服務 `app`：image `banking-agent-hackathon:latest`，從 `Dockerfile` build；port `127.0.0.1:${HOST_PORT:-3300}:3300`；`restart: unless-stopped`；容器內 uvicorn 監聽 `0.0.0.0:3300`（只在容器網路內，主機只綁 127.0.0.1）。
+- 伺服器：ballast-server（Ubuntu），`~/banking-agent-hackathon`，compose 專案 `banking-agent-hackathon`；`.env` 由林峻丞手動放（目前沒有 → mock）。部署腳本見 `scripts/deploy.sh`。
+
+## 6. 規則在哪裡強制
+
+| README 鐵律 | 強制它的程式或測試 |
+|---|---|
+| 1. LLM 閘道唯一出口 | `backend/app/llm/gateway.py`（唯一入口）；`backend/tests/test_gateway_only.py`（T-HN-002）掃描 import |
+| 2. mock 可離線 | `backend/app/llm/providers/mock_provider.py`；`config.py` 預設 mock；`gateway.py` 延遲 import SDK；`backend/tests/test_mock_offline.py`（T-HN-001，封鎖 socket）、`test_gateway_only.py` 第二個測試 |
+| 3. 動作要確認 | `backend/app/agent/loop.py` 的 `_loop()`（需要確認的工具不執行）與 `resume()`；`tools/registry.py` 的 `validate_tool()`（需要確認的工具必須有 `describe_action`）；`backend/tests/test_confirmation.py`（T-HN-003） |
+| 4. 不放金鑰與真實個資 | `.gitignore`、`.dockerignore`；`scripts/generate_data.py`（虛構標記）；`backend/tests/test_no_secrets.py`（T-HN-006）、`test_seed_data.py::test_T_HN_004_data_is_obviously_fake` |
+| 5. 伺服器部署不動其他服務 | `compose.yaml`（專案名、只綁 127.0.0.1）；`scripts/deploy.sh`（固定 `-p banking-agent-hackathon`、port 檢查、不 prune）；`scripts/check_server_isolation.sh`（T-HN-007） |
+| 6. AWS 不建立公開資源 | 程式只呼叫 `bedrock-runtime.converse`（`bedrock_provider.py`），沒有任何建立資源的程式碼；人工遵守 |
+
+## 7. 測試與評測
+
+| 測試檔 | 測什麼 |
+|---|---|
+| `backend/tests/test_mock_offline.py` | T-HN-001 |
+| `backend/tests/test_gateway_only.py` | T-HN-002 |
+| `backend/tests/test_confirmation.py` | T-HN-003 |
+| `backend/tests/test_seed_data.py` | T-HN-004 |
+| `backend/tests/test_tool_registry.py` | T-HN-005 |
+| `backend/tests/test_no_secrets.py` | T-HN-006 |
+| `scripts/check_server_isolation.sh` | T-HN-007（伺服器上手動跑） |
+| `backend/tests/test_architecture_doc.py` | T-HN-008 |
+
+本機怎麼跑：
+
+```bash
+cd backend && uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt   # 第一次
+bash scripts/run_checks.sh
+```
+
+還沒有：前端自動化測試、真模型（Bedrock／Anthropic）的評測。

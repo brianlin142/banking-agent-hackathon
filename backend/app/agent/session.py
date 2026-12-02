@@ -1,0 +1,53 @@
+"""對話 session 與待確認動作。全部存在記憶體（刻意不存檔：重啟或重置就清空）。"""
+from __future__ import annotations
+
+import threading
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..llm.types import Message
+
+
+@dataclass
+class PendingAction:
+    action_id: str
+    call_id: str
+    tool: str
+    input: dict[str, Any]
+    card: dict[str, Any]
+    status: str = "pending"  # pending / approved / cancelled
+
+
+@dataclass
+class Session:
+    session_id: str
+    customer_id: str
+    messages: list[Message] = field(default_factory=list)
+    # 同一個 assistant 回覆裡的工具呼叫順序，以及已經有結果的 tool_result blocks
+    call_order: list[str] = field(default_factory=list)
+    results: dict[str, dict[str, Any]] = field(default_factory=dict)
+    pending: list[PendingAction] = field(default_factory=list)
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def pending_action(self, action_id: str) -> PendingAction | None:
+        return next((p for p in self.pending if p.action_id == action_id and p.status == "pending"), None)
+
+
+class SessionManager:
+    def __init__(self) -> None:
+        self._sessions: dict[str, Session] = {}
+        self._lock = threading.Lock()
+
+    def create(self, customer_id: str) -> Session:
+        session = Session(session_id=uuid.uuid4().hex, customer_id=customer_id)
+        with self._lock:
+            self._sessions[session.session_id] = session
+        return session
+
+    def get(self, session_id: str) -> Session | None:
+        return self._sessions.get(session_id)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._sessions.clear()
