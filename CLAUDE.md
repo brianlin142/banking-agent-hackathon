@@ -2,7 +2,7 @@
 
 專案：banking-agent-hackathon（華南銀行黑客松「AI Banking Agents」賽道）。規格在 [README.md](README.md)，進度在 [PROGRESS.md](PROGRESS.md)，程式結構在 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
-1. 收到 README 變更文件：整合進 README → 更新 PROGRESS → 寫計畫（`docs/plan-<主題>.md`）→ 接著實作。只有做完不知道下一步，或遇到問題時，才停下來問。
+1. 收到 README 變更文件（檔名 `README變更_YYYYMMDD_主題.md`）：整合進 README → 更新 PROGRESS → 寫計畫（`docs/plan-<主題>.md`）→ 接著實作。整合完要從頭檢查一次 ARCHITECTURE 是否還正確。只有做完不知道下一步，或遇到問題時，才停下來問。
 2. 程式跟文件衝突時以程式為準，記進 PROGRESS「整合時的判斷」。
 3. 改到程式時照 ARCHITECTURE 的更新規則（README 第 4 節末），在同一個 commit 更新 ARCHITECTURE.md 與開頭的日期、commit；commit 前跑 `python scripts/check_architecture.py`（或 `bash scripts/run_checks.sh` 一次跑完全部檢查）。
 4. 已經在用的編號、ID、檔名、資料夾名、欄位名**不改名**；要改就新增，舊的標為停用。測試 ID 一律 `T-HN-` 開頭、三位數流水號；功能編號 `F-` 兩位數流水號。

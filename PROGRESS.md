@@ -10,6 +10,14 @@
 
 ## 紀錄（新到舊）
 
+### 2026-12-03 依 repo-docs-workflow skill 檢查文件
+
+- 拿 skill 的 README／PROGRESS／ARCHITECTURE／CLAUDE.md 規格逐項比對，補上缺口（只改文件與檢查程式的註解，沒改程式行為）：
+  - README 第 4 節末的 ARCHITECTURE 更新規則：改成條列，補上「資料表／欄位／索引／migration／資料檔格式」與「每次整合完變更文件要從頭檢查 ARCHITECTURE」。
+  - CLAUDE.md 規則 1：補變更文件檔名格式、整合後要檢查 ARCHITECTURE。
+  - ARCHITECTURE：基準 commit 更新為 `ca2aad0`；加樹狀總覽；「資料與儲存」明寫沒有資料庫／索引／快取／備份，並加「誰讀、誰寫」表（發現 `financials.json` 目前沒有任何程式讀取、`loans.json` 只有 API 回傳但前端沒顯示）；部署寫明沒有 compose profile；測試一節寫明沒有 CI、沒有評測資料。
+  - `scripts/check_architecture.py`：同步成 skill 版（只差三行註解，行為相同）。
+
 ### 2026-12-03 初始化：四份文件、骨架、伺服器部署
 
 - 依 [docs/初始化指令_20261203_華南黑客松_huanan-agent.md](docs/初始化指令_20261203_華南黑客松_huanan-agent.md) 建立專案；專案名改為 `banking-agent-hackathon`（指令檔原文保留，未改內文）。

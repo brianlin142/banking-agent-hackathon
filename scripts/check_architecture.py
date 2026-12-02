@@ -16,6 +16,7 @@ BULK_MARK = "[整批]"
 CODE_EXT = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs",
             ".java", ".kt", ".rb", ".php", ".cs", ".c", ".cpp", ".h", ".sh", ".sql",
             ".vue", ".svelte"}
+# 拆出去的架構文件也算在目錄地圖裡
 EXTRA_DOCS_GLOB = "docs/architecture/*.md"
 
 
@@ -31,6 +32,7 @@ def tracked_files() -> list[str]:
 
 
 def map_rows(text: str) -> list[list[str]]:
+    """回傳「目錄地圖」一節裡所有表格列（已切成欄位）。"""
     rows, in_map, map_level = [], False, 0
     for line in text.splitlines():
         m = re.match(r"^(#+)\s", line)
@@ -63,7 +65,7 @@ def main() -> int:
     for cells in rows:
         m = re.fullmatch(r"`([^`]+)`", cells[0]) if cells else None
         if not m:
-            continue
+            continue  # 表頭、分隔線或非路徑的列
         path = m.group(1).rstrip("/")
         listed.add(path)
         if any(BULK_MARK in c for c in cells):

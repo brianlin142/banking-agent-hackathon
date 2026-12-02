@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋工具註冊表＋記憶體中的假銀行資料）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-03
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`0d1cd76`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`ca2aad0`
 
 ## 1. 鳥瞰
 
@@ -35,6 +35,26 @@ FastAPI  backend/app/main.py ─────────────────
 | 部署 | Docker（node:22-alpine → python:3.12-slim）、docker compose | `Dockerfile`、`compose.yaml` | 單一服務 `app`，只綁 127.0.0.1 |
 
 ## 2. 目錄地圖
+
+樹狀總覽（快速瀏覽用；逐檔說明在下面各資料夾的表格）：
+
+```
+.
+├── README.md / PROGRESS.md / ARCHITECTURE.md / CLAUDE.md
+├── Dockerfile / compose.yaml / .env.example / .gitignore / .dockerignore
+├── backend/
+│   ├── app/
+│   │   ├── main.py, config.py          API 路由、設定
+│   │   ├── agent/                      Agent 迴圈、提示詞、session
+│   │   ├── bank/                       假銀行資料 store
+│   │   ├── llm/ (+ providers/)         LLM 閘道與三個 provider
+│   │   └── tools/                      工具註冊表與 5 個工具
+│   └── tests/                          T-HN-001～006、008
+├── data/seed/                          假資料 JSON（產生器輸出）
+├── docs/ (+ submission/)               計畫、初始化指令、交件範本
+├── frontend/ (+ src/, src/components/) React 前端
+└── scripts/                            產生器、檢查、部署
+```
 
 ### （根目錄）
 
@@ -232,11 +252,13 @@ FastAPI  backend/app/main.py ─────────────────
 
 ## 3. 資料與儲存
 
-所有種子資料在 `data/seed/`，由 `scripts/generate_data.py` 寫入、`backend/app/bank/store.py` 的 `BankStore.reload()` 讀取。JSON、UTF-8、`indent=1`。金額一律新台幣整數元。
+**沒有資料庫**（沒有資料表、索引、限制、trigger、migration），也**沒有向量索引、快取或備份**：資料量小，用 JSON 檔＋記憶體就夠，demo 需要的是「能一鍵回到初始狀態」而不是持久化。
+
+所有種子資料在 `data/seed/`（檔名固定 `<種類>.json`），由 `scripts/generate_data.py` 的 `write()` 寫入、`backend/app/bank/store.py` 的 `BankStore.reload()` 一次讀進記憶體，之後所有程式都透過 `BankStore` 的方法存取，不直接讀檔。JSON、UTF-8、`indent=1`。金額一律新台幣整數元。資料位置可用環境變數 `DATA_DIR` 改。
 
 | 檔案 | 內容 | 欄位（型別） |
 |---|---|---|
-| `metadata.json` | 產生資訊（物件） | `seed`(int)、`as_of`(str 日期，Agent 的「今天」)、`period_start`(str)、`generator`(str)、`note`(str)、`counts`(物件) |
+| `metadata.json` | 產生資訊（物件） | `seed`(int)、`as_of`(str 日期，Agent 的「今天」)、`period_start`(str)、`generator`(str)、`note`(str)、`counts`(物件，各檔筆數) |
 | `customers.json` | 客戶（陣列，30 筆） | 共通：`customer_id`(str，P001～P020／B001～B010)、`type`("individual"／"business")、`name`(str，含「虛構」)、`city`(str)、`phone`(str，0900-000-xxx／02-0000-0xxx)、`email`(str，@example.invalid)、`payees`(陣列：`payee_id`、`name`、`bank`、`account_number`)。個人另有：`national_id`(FAKE-ID-…)、`birth_year`(int)、`occupation`(str)、`monthly_salary`(int)。企業另有：`tax_id`(FAKE-TAX-…)、`owner_name`、`industry`、`founded_year`(int)、`employees`(int) |
 | `accounts.json` | 帳戶（陣列，42 筆） | `account_id`(ACC-客戶-序號)、`customer_id`、`account_number`(DEMO-…)、`type`(活期存款／數位儲蓄帳戶／公司活期存款)、`currency`("TWD")、`opened_date`(str)、`opening_balance`(int，2026-06-01 期初)、`balance`(int，as_of 餘額) |
 | `transactions.json` | 交易（陣列，5238 筆） | `txn_id`(T000001…；執行中新增的是 LIVE-0001…)、`account_id`、`date`(str)、`amount`(int，負=支出)、`category`(str)、`description`(str)、`counterparty`(str)、`balance_after`(int) |
@@ -247,6 +269,17 @@ FastAPI  backend/app/main.py ─────────────────
 
 - `BankStore` 的帳戶餘額與新增交易（轉帳）。
 - `SessionManager` 的 session：對話歷史（Anthropic content blocks 格式）、待確認動作。
+
+**誰讀、誰寫**（啟動後的讀寫都經過 `BankStore`；「寫」指執行中改記憶體，不寫回檔案）：
+
+| 資料 | 讀取（`BankStore` 方法 → 呼叫者） | 執行中寫入 |
+|---|---|---|
+| `metadata.json` | `as_of` → `agent/prompts.py`、`tools/get_account_balance.py`、`tools/get_recent_transactions.py`、`tools/calculate_spending_stats.py`、`main.health()`／`reset()` | 不寫 |
+| `customers.json` | `list_customers` → `main.customers()`；`get_customer` → `main.customer_detail()`／`create_session()`、`agent/prompts.py`、`tools/list_payees.py`；`find_payee` → `check_transfer`／`transfer` | 不寫 |
+| `accounts.json` | `accounts_for`、`get_account` → `main.customer_detail()`、`tools/get_account_balance.py`、`tools/get_recent_transactions.py`（依帳戶篩選）、`check_transfer` | `transfer()` 改 `balance`（轉出方扣款；收款方是示範帳戶就入帳）——只由 `tools/transfer_funds.py` 在使用者確認後呼叫 |
+| `transactions.json` | `transactions_for` → `tools/get_recent_transactions.py`、`tools/calculate_spending_stats.py` | `transfer()` 新增一筆 `LIVE-xxxx` |
+| `loans.json` | `loans_for` → `main.customer_detail()`（前端目前沒顯示） | 不寫 |
+| `financials.json` | `financials_for` → **目前沒有呼叫者**（留給題目功能用） | 不寫 |
 
 **刻意不存的資料**：對話紀錄、轉帳結果、待確認動作都不寫檔、不進資料庫——重啟容器或按「重置 Demo」（`POST /api/reset`）就回到種子狀態，讓 demo 可以重複跑。也不存任何模型金鑰或使用者輸入的個資。
 
@@ -333,7 +366,7 @@ FastAPI  backend/app/main.py ─────────────────
 
 ### 部署
 
-- docker compose 服務 `app`：image `banking-agent-hackathon:latest`，從 `Dockerfile` build；port `127.0.0.1:${HOST_PORT:-3300}:3300`；`restart: unless-stopped`；容器內 uvicorn 監聽 `0.0.0.0:3300`（只在容器網路內，主機只綁 127.0.0.1）。
+- docker compose 只有一個服務 `app`，沒有 profile：image `banking-agent-hackathon:latest`，從 `Dockerfile` build；port `127.0.0.1:${HOST_PORT:-3300}:3300`；`restart: unless-stopped`；容器內 uvicorn 監聽 `0.0.0.0:3300`（只在容器網路內，主機只綁 127.0.0.1）。
 - 伺服器：ballast-server（Ubuntu），`~/banking-agent-hackathon`，compose 專案 `banking-agent-hackathon`；`.env` 由林峻丞手動放（目前沒有 → mock）。部署腳本見 `scripts/deploy.sh`。
 
 ## 6. 規則在哪裡強制
@@ -367,4 +400,6 @@ cd backend && uv venv --python 3.12 .venv && uv pip install --python .venv/bin/p
 bash scripts/run_checks.sh
 ```
 
-還沒有：前端自動化測試、真模型（Bedrock／Anthropic）的評測。
+- **CI**：沒有（沒有 GitHub Actions）。規則是 commit 前在本機跑 `bash scripts/run_checks.sh`（見 CLAUDE.md）。
+- **評測資料**：沒有。mock 劇本的固定問句就寫在測試檔裡；真模型的評測還沒做。
+- 還沒有：前端自動化測試（UI 流程目前是人工或臨時的 Playwright 腳本確認）。

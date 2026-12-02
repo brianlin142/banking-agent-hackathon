@@ -118,7 +118,16 @@ Bedrock 的模型 ID 與 region 是環境變數 `BEDROCK_MODEL_ID`、`AWS_REGION
    - 對外網址由 Cloudflare Tunnel 提供：`banking-agent.brianbrooks.dev → http://127.0.0.1:3300`，Access 登入保護 policy `banking-agent-team`，由林峻丞在 Cloudflare 設定。**不要用 `tailscale serve`，也不要自己開防火牆或對外 port**
 6. **不在 AWS Workshop 帳號裡建立任何對外公開的資源**；AWS 只拿來呼叫 Bedrock。
 
-**ARCHITECTURE.md 更新規則**：以下情況要在**同一個 commit** 更新 ARCHITECTURE.md，並更新開頭的日期和 commit：新增、刪除、改名或搬移任何資料夾或檔案；檔案的用途、主要函式、對外介面或狀態改變；資料格式改變；設定檔、環境變數、外部服務、部署設定改變；任何流程經過的檔案或函式改變；強制鐵律的程式或測試換位置。只改函式內部實作、以上都沒變，才不用更新。commit 前跑 `python scripts/check_architecture.py`。
+**ARCHITECTURE.md 更新規則**：以下情況要在**同一個 commit** 更新 ARCHITECTURE.md，並更新開頭的日期和 commit：
+
+- 新增、刪除、改名或搬移任何資料夾或檔案
+- 檔案的用途、主要函式、對外介面或狀態改變
+- 資料表、欄位、索引、trigger、migration、資料檔格式改變（目前只有 `data/seed/*.json`）
+- 設定檔、環境變數、外部服務、部署設定改變
+- 任何流程經過的檔案或函式改變
+- 強制架構鐵律的程式或測試換了位置
+
+只改函式內部的實作、而且以上都沒變，才不用更新。每次整合完 README 變更文件，都要從頭檢查一次 ARCHITECTURE 是否還正確。commit 前跑 `python scripts/check_architecture.py`（只能確認「有沒有寫到」，寫得對不對要靠審查）。
 
 ## 5. 驗收標準
 
