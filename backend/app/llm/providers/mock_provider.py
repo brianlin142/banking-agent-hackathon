@@ -201,6 +201,9 @@ class MockProvider:
     model = "mock-script-v1"
 
     def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
+        if any(t.name == "check_compliance" for t in tools):  # 流程 B（F-19、F-27）走財管劇本
+            from .mock_wealth import complete as wealth_complete
+            return wealth_complete(system, messages, tools)
         question, calls, results = _current_turn(messages)
         plan = [n for n in _plan(question) if n in {t.name for t in tools}]
 

@@ -1,4 +1,15 @@
-import type { AgentEvent, CustomerDetail, CustomerSummary, Health, KBDocDetail, KBDocSummary } from "./types";
+import type {
+  AgentEvent,
+  CustomerDetail,
+  CustomerSummary,
+  Health,
+  KBDocDetail,
+  KBDocSummary,
+  Proposal,
+  ComplianceResult,
+  WealthClient,
+  Workflow,
+} from "./types";
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -12,12 +23,22 @@ export const api = {
   health: () => fetch("/api/health").then((r) => json<Health>(r)),
   customers: () => fetch("/api/customers").then((r) => json<CustomerSummary[]>(r)),
   customer: (id: string) => fetch(`/api/customers/${id}`).then((r) => json<CustomerDetail>(r)),
-  createSession: (customer_id: string) =>
+  createSession: (customer_id: string, workflow_id?: string) =>
     fetch("/api/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ customer_id }),
-    }).then((r) => json<{ session_id: string }>(r)),
+      body: JSON.stringify({ customer_id, workflow_id }),
+    }).then((r) => json<{ session_id: string; workflow_id: string }>(r)),
+  workflows: () => fetch("/api/workflows").then((r) => json<Workflow[]>(r)),
+  wealthClients: () => fetch("/api/wealth/clients").then((r) => json<WealthClient[]>(r)),
+  patchSection: (proposalId: string, sectionId: string, text: string) =>
+    fetch(`/api/proposals/${encodeURIComponent(proposalId)}/sections/${encodeURIComponent(sectionId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    }).then((r) =>
+      json<{ section: { status: string; problems: { message: string }[] }; compliance: ComplianceResult | null; proposal: Proposal }>(r),
+    ),
   kbDocs: () => fetch("/api/kb/docs").then((r) => json<KBDocSummary[]>(r)),
   kbDoc: (docId: string) => fetch(`/api/kb/docs/${encodeURIComponent(docId)}`).then((r) => json<KBDocDetail>(r)),
   reset: () => fetch("/api/reset", { method: "POST" }).then((r) => json<{ status: string }>(r)),

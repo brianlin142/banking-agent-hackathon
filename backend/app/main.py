@@ -18,6 +18,7 @@ from .kb.search import get_kb
 from .llm.gateway import get_gateway
 from .llm.types import LLMError
 from .tools.registry import load_tools
+from .workflows import WORKFLOWS, get_workflow
 
 settings = load_settings()
 store = BankStore(settings.data_dir)
@@ -32,6 +33,7 @@ app = FastAPI(title="banking-agent-hackathon", version="0.1.0")
 
 class SessionIn(BaseModel):
     customer_id: str
+    workflow_id: str | None = None   # F-19：不帶 = retail_demo
 
 
 class ChatIn(BaseModel):
@@ -92,13 +94,35 @@ def customer_detail(customer_id: str) -> dict:
     return {"customer": c, "accounts": store.accounts_for(customer_id), "loans": store.loans_for(customer_id)}
 
 
+@app.get("/api/workflows")
+def workflows() -> list[dict]:
+    """F-19：流程清單。"""
+    return [w.public() for w in WORKFLOWS.values()]
+
+
+def _check_customer(workflow_id: str, customer_id: str) -> None:
+    if workflow_id == "wealth_proposal":
+        from .wealth.store import WealthError, get_wealth_store
+        try:
+            get_wealth_store().client(customer_id)
+        except WealthError as exc:
+            raise HTTPException(404, str(exc))
+        return
+    try:
+        store.get_customer(customer_id)
+    except BankError as exc:
+        raise HTTPException(404, str(exc))
+
+
 @app.post("/api/sessions")
 def create_session(body: SessionIn) -> dict:
     try:
-        store.get_customer(body.customer_id)
-    except BankError as exc:
-        raise HTTPException(404, str(exc))
-    return {"session_id": sessions.create(body.customer_id).session_id}
+        workflow = get_workflow(body.workflow_id)
+    except KeyError:
+        raise HTTPException(404, f"沒有這個流程：{body.workflow_id}")
+    _check_customer(workflow.workflow_id, body.customer_id)
+    session = sessions.create(body.customer_id, workflow.workflow_id)
+    return {"session_id": session.session_id, "workflow_id": workflow.workflow_id}
 
 
 @app.post("/api/chat")
@@ -137,6 +161,98 @@ def kb_doc(doc_id: str) -> dict:
         raise HTTPException(404, f"沒有這份文件：{doc_id}")
     passages = [{"id": p.id, "section": p.public()["section"]} for p in kb.passages if p.doc_id == doc_id]
     return {**_doc_meta(kb, doc), "body": doc.body, "passage_list": passages}
+
+
+# ---- 流程 B：理專工作台（F-21、F-24、F-26） ----
+
+class SectionIn(BaseModel):
+    text: str
+    addresses: list[str] | None = None
+
+
+def _wealth():
+    from .wealth.store import get_wealth_store
+    return get_wealth_store()
+
+
+def _client_row(ws, c: dict) -> dict:
+    from .wealth.workbench import age_of
+    import datetime as _dt
+    as_of = str(ws.as_of)
+    age = age_of(c["birth_date"], as_of)
+    expires = str(c["kyc"]["expires_on"])
+    days_left = (_dt.date.fromisoformat(expires) - _dt.date.fromisoformat(as_of)).days
+    status = "expired" if days_left < 0 else ("expiring" if days_left <= 30 else "valid")
+    return {"customer_id": c["customer_id"], "name": c["name"], "age": age,
+            "is_elderly": age >= ws.policy["elderly_age"], "risk_profile": c["kyc"]["risk_profile"],
+            "kyc_expires_on": expires, "kyc_status": status, "kyc_days_left": days_left,
+            "investable_assets": c["investable_assets"], "objective": c["kyc"].get("objective", "")}
+
+
+@app.get("/api/wealth/clients")
+def wealth_clients() -> list[dict]:
+    ws = _wealth()
+    return [_client_row(ws, c) for c in ws.clients()]
+
+
+@app.get("/api/wealth/clients/{customer_id}")
+def wealth_client(customer_id: str) -> dict:
+    from .wealth.store import WealthError
+    ws = _wealth()
+    try:
+        c = ws.client(customer_id)
+    except WealthError as exc:
+        raise HTTPException(404, str(exc))
+    return {"client": c, "summary": _client_row(ws, c), "holdings": ws.holdings(customer_id)}
+
+
+@app.get("/api/wealth/products")
+def wealth_products() -> list[dict]:
+    return _wealth().products()
+
+
+def _proposal_session(proposal_id: str):
+    session = sessions.find_proposal(proposal_id)
+    if session is None:
+        raise HTTPException(404, f"沒有這份建議書：{proposal_id}")
+    return session
+
+
+@app.get("/api/proposals/{proposal_id}")
+def get_proposal(proposal_id: str) -> dict:
+    p = _proposal_session(proposal_id).proposal
+    p.refresh_generated(_wealth())
+    return p.public()
+
+
+@app.patch("/api/proposals/{proposal_id}/sections/{section_id}")
+def patch_section(proposal_id: str, section_id: str, body: SectionIn) -> dict:
+    """理專直接改建議書文字 → 重跑這段的檢查與整份合規檢查（F-26、T-HN-028）。"""
+    from .tools.check_compliance import run_check
+    from .tools.write_section import apply_text
+    from .wealth.proposal import WRITABLE
+    from .wealth.workbench import age_of
+    session = _proposal_session(proposal_id)
+    p = session.proposal
+    if section_id not in WRITABLE:
+        raise HTTPException(400, f"這一段不能改：{section_id}")
+    if p.locked:
+        raise HTTPException(409, "建議書已送出，已鎖定")
+    ws = _wealth()
+    if not session.lock.acquire(blocking=False):
+        raise HTTPException(409, "Agent 正在處理這份建議書，請稍後再改")
+    try:
+        section = p.sections[section_id]
+        saved = apply_text(p, ws, section_id, body.text,
+                           body.addresses if body.addresses is not None else section.addresses, "advisor")
+        check = None
+        if p.recommended_plan_id:
+            client = ws.client(p.customer_id)
+            check = run_check(p, ws, client, age_of(client["birth_date"], str(ws.as_of)), p.recommended_plan_id)
+        p.refresh_generated(ws)
+        return {"section": saved, "compliance": check, "proposal": p.public()}
+    finally:
+        session.lock.release()
 
 
 @app.post("/api/reset")

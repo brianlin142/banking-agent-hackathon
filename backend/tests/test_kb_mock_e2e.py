@@ -1,9 +1,9 @@
 """T-HN-012 mock 知識問答端到端（財管規定）。"""
-from conftest import events_of, new_session
+from conftest import events_of, new_session, wealth_session
 
 
 def test_T_HN_012_mock_kb_question_cites_this_turn(client, no_network):
-    sid = new_session(client)
+    sid = wealth_session(client)
     events = events_of(client.post("/api/chat", json={"session_id": sid, "message": "高齡客戶可以推介 RR5 商品嗎？"}))
     calls = [e for e in events if e["type"] == "tool_call"]
     assert [c["tool"] for c in calls] == ["search_bank_docs"]
@@ -17,7 +17,7 @@ def test_T_HN_012_mock_kb_question_cites_this_turn(client, no_network):
 
 
 def test_T_HN_012_mock_not_found_says_so(client, no_network):
-    sid = new_session(client)
+    sid = wealth_session(client)
     events = events_of(client.post("/api/chat", json={"session_id": sid, "message": "你們有賣黃金存摺嗎？"}))
     message = [e for e in events if e["type"] == "message"][-1]
     assert "沒有這項資訊" in message["text"] and message["citations"] == []

@@ -19,7 +19,7 @@ from ..kb.citations import validate_citations
 from ..llm.gateway import get_gateway
 from ..llm.types import LLMError
 from ..tools.registry import ToolContext, load_tools, tool_specs
-from .prompts import system_prompt
+from ..workflows import get_workflow
 from .session import PendingAction, Session
 
 MAX_STEPS = 8
@@ -56,16 +56,26 @@ def _run_tool(name: str, args: dict, ctx: ToolContext) -> tuple[dict, bool, str]
         return {"error": str(exc)}, True, str(exc)
     except Exception as exc:  # 工具程式錯誤也回給模型，不讓整輪掛掉
         return {"error": f"{type(exc).__name__}: {exc}"}, True, "工具執行錯誤"
-    summary = tool.summarize(result) if tool.summarize else _generic_summary(result)
+    shown = {k: v for k, v in result.items() if k != "_events"} if isinstance(result, dict) else result
+    summary = tool.summarize(shown) if tool.summarize else _generic_summary(shown)
     return result, False, summary
 
 
 def _record_passages(session: Session, result: Any) -> None:
-    """工具結果裡有知識庫段落時，記進這一輪的段落清單（引用檢查用）。"""
+    """工具結果裡有知識庫段落時，記進這一輪的段落清單（引用檢查用）；流程 B 也記進建議書。"""
     if isinstance(result, dict) and isinstance(result.get("passages"), list):
         for p in result["passages"]:
             if isinstance(p, dict) and p.get("id"):
                 session.turn_passages[p["id"]] = p
+                if session.proposal is not None:
+                    session.proposal.citations[p["id"]] = p
+
+
+def _side_events(result: Any) -> list[Event]:
+    """工具結果可以帶 _events（proposal_updated、compliance_result），拿出來另外送給前端，不給模型。"""
+    if isinstance(result, dict):
+        return list(result.pop("_events", []) or [])
+    return []
 
 
 def _message(session: Session, text: str) -> Event:
@@ -109,17 +119,19 @@ def resume(store: BankStore, session: Session, action_id: str, approve: bool) ->
         yield {"type": "error", "message": "這個動作已經處理過或不存在"}
         yield {"type": "done", "status": "error"}
         return
-    ctx = ToolContext(store=store, customer_id=session.customer_id)
+    ctx = ToolContext(store=store, customer_id=session.customer_id, session=session)
     if approve:
         action.status = "approved"
         result, is_error, summary = _run_tool(action.tool, action.input, ctx)
     else:
         action.status = "cancelled"
         result, is_error, summary = {"status": "cancelled_by_user", "reason": "使用者在確認卡按了取消，沒有執行"}, False, "使用者取消，沒有執行"
+    extra = _side_events(result)
     _record_passages(session, result)
     session.results[action.call_id] = _result_block(action.call_id, result, is_error, action.tool)
     yield {"type": "tool_result", "call_id": action.call_id, "tool": action.tool, "ok": not is_error and approve,
            "summary": summary, "result": result, "decision": "approved" if approve else "cancelled"}
+    yield from extra
 
     if any(p.status == "pending" for p in session.pending):
         yield {"type": "done", "status": "awaiting_confirmation"}
@@ -130,13 +142,16 @@ def resume(store: BankStore, session: Session, action_id: str, approve: bool) ->
 
 def _loop(store: BankStore, session: Session) -> Iterator[Event]:
     gateway = get_gateway()
-    ctx = ToolContext(store=store, customer_id=session.customer_id)
-    tools = load_tools()
+    ctx = ToolContext(store=store, customer_id=session.customer_id, session=session)
+    workflow = get_workflow(session.workflow_id)
+    allowed = set(workflow.tools)
+    tools = {name: t for name, t in load_tools().items() if name in allowed}
     yield {"type": "turn_start", "provider": gateway.provider_name, "model": gateway.model}
 
-    for _ in range(MAX_STEPS):
+    for _ in range(workflow.max_steps or MAX_STEPS):
         try:
-            response = gateway.complete(system_prompt(store, session.customer_id), session.messages, tool_specs())
+            response = gateway.complete(workflow.system_prompt(store, session), session.messages,
+                                        tool_specs(workflow.tools))
         except LLMError as exc:
             yield {"type": "error", "message": str(exc)}
             yield {"type": "done", "status": "error"}
@@ -172,11 +187,16 @@ def _loop(store: BankStore, session: Session) -> Iterator[Event]:
                 yield {"type": "confirmation_required", "action_id": action.action_id, "call_id": call.id,
                        "tool": call.name, "input": call.input, "card": card}
                 continue
-            result, is_error, summary = _run_tool(call.name, call.input, ctx)
+            if tool is None:  # 不在這個流程的工具清單（F-19）：不執行
+                result, is_error, summary = {"error": f"這個流程沒有工具 {call.name}"}, True, "這個流程沒有這個工具"
+            else:
+                result, is_error, summary = _run_tool(call.name, call.input, ctx)
+            extra = _side_events(result)
             _record_passages(session, result)
             session.results[call.id] = _result_block(call.id, result, is_error, call.name)
             yield {"type": "tool_result", "call_id": call.id, "tool": call.name, "ok": not is_error,
                    "summary": summary, "result": result}
+            yield from extra
 
         if session.pending:
             yield {"type": "done", "status": "awaiting_confirmation"}

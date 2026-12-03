@@ -67,6 +67,83 @@ export interface KBDocDetail extends KBDocSummary {
   passage_list: { id: string; section: string }[];
 }
 
+/** GET /api/workflows（F-19） */
+export interface Workflow {
+  workflow_id: "retail_demo" | "wealth_proposal";
+  name: string;
+  description: string;
+  user_role: string;
+  tools: string[];
+  samples: string[];
+}
+
+/** GET /api/wealth/clients（F-26 客戶清單） */
+export interface WealthClient {
+  customer_id: string;
+  name: string;
+  age: number;
+  is_elderly: boolean;
+  risk_profile: string;
+  kyc_expires_on: string;
+  kyc_status: "valid" | "expiring" | "expired";
+  kyc_days_left: number;
+  investable_assets: number;
+  objective: string;
+}
+
+/** 合規檢查一條規則的結果（F-23） */
+export interface RuleResult {
+  rule_id: string;
+  title?: string;
+  severity: "BLOCK" | "WARN" | "INFO";
+  status: "pass" | "fail";
+  message: string;
+  evidence?: Record<string, unknown>;
+  basis?: string[];
+}
+
+export interface ComplianceResult {
+  rule_version?: string;
+  checked_at?: string;
+  plan_id: string;
+  round: number;
+  results: RuleResult[];
+  block_count: number;
+  warn_count: number;
+  blocks: string[];
+  warns: string[];
+}
+
+export interface ProposalSection {
+  section_id: string;
+  title: string;
+  writable: boolean;
+  text: string;
+  addresses: string[];
+  data: Record<string, unknown>;
+  updated_by: string;
+  check: { ok?: boolean; problems?: { kind: string; rule_id: string; text: string; message: string }[] };
+}
+
+/** 建議書（F-24） */
+export interface Proposal {
+  proposal_id: string;
+  customer_id: string;
+  client_name: string;
+  advisor_name: string;
+  as_of: string;
+  status: string;
+  status_label: string;
+  locked: boolean;
+  sections: ProposalSection[];
+  plans: Record<string, Record<string, unknown>>;
+  recommended_plan_id: string;
+  compliance_history: ComplianceResult[];
+  revision_round: number;
+  unaddressed_warns: string[];
+  citations: Record<string, KBPassage>;
+}
+
 export type AgentEvent =
   | { type: "turn_start"; provider: string; model: string }
   | { type: "thought"; text: string }
@@ -74,6 +151,8 @@ export type AgentEvent =
   | { type: "tool_result"; call_id: string; tool: string; ok: boolean; summary: string; result: unknown; decision?: string }
   | { type: "confirmation_required"; action_id: string; call_id: string; tool: string; input: Record<string, unknown>; card: { title: string; fields: CardField[] } }
   | { type: "message"; text: string; citations: Citation[] }
+  | { type: "proposal_updated"; proposal_id: string; changed: string[]; proposal: Proposal }
+  | { type: "compliance_result"; proposal_id: string; result: ComplianceResult }
   | { type: "error"; message: string }
   | { type: "done"; status: "completed" | "awaiting_confirmation" | "error" };
 

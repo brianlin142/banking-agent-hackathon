@@ -55,16 +55,17 @@ def summarize(result: dict) -> str:
 TOOL = Tool(
     name="search_bank_docs",
     description=(
-        "搜尋示範銀行的規定與產品文件（手續費、轉帳限額、約定帳戶、貸款條件與應備文件、信用卡、外幣匯款、"
-        "定存利率、防詐騙、常見問題、個資告知）。回答這類問題前一定要先搜，並用回傳的段落 id 標出處。"
+        "搜尋示範銀行的財富管理文件（內規：作業準則、適合度、高齡客戶、說明與揭露、理專行為規範；"
+        "24 檔商品說明書（可用商品代號如 WP-007 查）；建議書警語範本；法規摘要；理專常見問題）。"
+        "引用規定、商品內容、費用、揭露前一定要先搜，並用回傳的段落 id 標出處。"
         "回傳 status=not_found 代表文件中沒有。"
     ),
     input_schema={
         "type": "object",
         "properties": {
-            "query": {"type": "string", "description": "要找的內容，用客戶的原話或關鍵字，例如「跨行轉帳手續費」"},
-            "category": {"type": "string", "description": "選填，只搜某一類：費用、轉帳、貸款、信用卡、外匯、存款、安全、一般、法遵"},
-            "audience": {"type": "string", "description": "選填，只搜適用對象：個人 或 企業"},
+            "query": {"type": "string", "description": "要找的內容，用客戶的原話或關鍵字，例如「高齡客戶 RR5」「WP-009 後收手續費」"},
+            "category": {"type": "string", "description": "選填，只搜某一類：內規、商品、揭露、法規、常見問題"},
+            "audience": {"type": "string", "description": "選填，只搜適用對象，例如 advisor"},
         },
         "required": ["query"],
     },

@@ -23,6 +23,7 @@ class PendingAction:
 class Session:
     session_id: str
     customer_id: str
+    workflow_id: str = "retail_demo"   # F-19：流程 R／流程 B
     messages: list[Message] = field(default_factory=list)
     # 同一個 assistant 回覆裡的工具呼叫順序，以及已經有結果的 tool_result blocks
     call_order: list[str] = field(default_factory=list)
@@ -30,6 +31,8 @@ class Session:
     pending: list[PendingAction] = field(default_factory=list)
     # 這一輪（使用者送出問題到最後回覆，含確認後續跑）搜到的知識庫段落：引用 ID → 段落，給引用檢查用
     turn_passages: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # 流程 B 的建議書（app.wealth.proposal.Proposal）；其他流程是 None
+    proposal: Any = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def pending_action(self, action_id: str) -> PendingAction | None:
@@ -41,14 +44,19 @@ class SessionManager:
         self._sessions: dict[str, Session] = {}
         self._lock = threading.Lock()
 
-    def create(self, customer_id: str) -> Session:
-        session = Session(session_id=uuid.uuid4().hex, customer_id=customer_id)
+    def create(self, customer_id: str, workflow_id: str = "retail_demo") -> Session:
+        session = Session(session_id=uuid.uuid4().hex, customer_id=customer_id, workflow_id=workflow_id)
         with self._lock:
             self._sessions[session.session_id] = session
         return session
 
     def get(self, session_id: str) -> Session | None:
         return self._sessions.get(session_id)
+
+    def find_proposal(self, proposal_id: str) -> Session | None:
+        """找出持有這份建議書的 session（F-24 API 用）。"""
+        return next((s for s in list(self._sessions.values())
+                     if s.proposal is not None and s.proposal.proposal_id == proposal_id), None)
 
     def clear(self) -> None:
         with self._lock:

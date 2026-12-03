@@ -19,3 +19,6 @@ frontend/dist/
 
 # 知識庫向量快取（F-16／F-30）
 data/kb_cache/
+
+# Claude Code 子代理的 worktree
+.claude/

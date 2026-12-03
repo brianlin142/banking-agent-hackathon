@@ -2,13 +2,33 @@
 
 ## 現在在做什麼／下一步
 
-- **現在**：資料檢索 P0（F-10～F-15）完成並部署；接著做 P1：F-17 文件瀏覽分頁 → F-16 向量召回。
+- **現在**：題目改為「理專 AI 工作台：財管建議書 Agent」（流程 B）。P0 進行中，分四條線並行（見 [docs/plan-wealth-proposal.md](docs/plan-wealth-proposal.md) 第 1 節）：W1 假資料（已合併）、W2 知識庫（已合併）、W3 計算與合規引擎（進行中）、W4 AWS cloud 後端（暫停到 12/4 02:50，token 分配）。主線：流程切換、11 個財管工具、建議書狀態、mock 劇本、前端理專工作台（已完成，待 W3 引擎接上）。
 - **下一步**：
-  1. F-17（`GET /api/kb/docs`＋前端分頁）、F-16（閘道 `embed()`、Bedrock embedding，沒設模型 ID 就退回兩路）。
-  2. 拿到 Bedrock 模型 ID 與 region，在筆電 `.env` 設 `LLM_PROVIDER=bedrock` 實測一輪（真模型會不會照規則標出處）。
-  3. 處理下方【待確認】（題目、檢索的工程預設數字）。
+  1. 合併 W3 → 依引擎實際回傳欄位修 mock 劇本 → 補 T-HN-023～026、028 → 王建民 mock 全流程跑通。
+  2. 更新 ARCHITECTURE → `bash scripts/run_checks.sh` → docker＋瀏覽器實測 → commit、push、部署。
+  3. 合併 W4（AWS 後端）；P1（F-28 覆核／PDF、F-29）與 AWS 前端（F-35 等）視時間做。
 
 ## 紀錄（新到舊）
+
+### 2026-12-03 整合財管建議書 Agent 變更（F-19～F-29，對應變更文件的 F-10～F-34）
+
+- 變更文件：[docs/changes/README變更_20261203_財管建議書Agent.md](docs/changes/README變更_20261203_財管建議書Agent.md)。整合進 README 第 0～8 節與新的第 11 節；計畫：[docs/plan-wealth-proposal.md](docs/plan-wealth-proposal.md)（含編號對照、資料規格、引擎介面、合規輸入輸出格式）。
+- 編號依使用者指示改成 F-19～F-29、T-HN-016～029（對照表在計畫第 0 節）；資料檢索已整合，所以變更文件第 9 點照做：知識庫內容換成財管文件，沿用 F-10～F-15 的程式。
+- 已完成：
+  - F-19 流程切換：`backend/app/workflows/`（`retail_demo` 5 個工具、`wealth_proposal` 11 個工具，各自的提示詞與範例問題）；session 帶 `workflow_id`，Agent 迴圈只給該流程的工具；`GET /api/workflows`。
+  - F-20 財管假資料（W1）：`scripts/generate_wealth_data.py`、`data/wealth/`、T-HN-017。
+  - F-10／F-11 內容（W2）：知識庫換成 35 份財管文件（內規 5、商品說明書 24、警語範本、法規摘要 4、FAQ），251 段；黃金集 30 題 recall@5 100%、找不到題 3/3；引用 ID 改為 `KB-POL-02-03` 格式；找不到門檻 0.4 → 0.5（校準見 `kb/search.py` 註解）。
+  - 財管工具 10 個（`get_client_profile`…`submit_for_review`），建議書狀態 `wealth/proposal.py`（存在 session）、`wealth/workbench.py`；工具結果的 `_events` 由迴圈轉成 `proposal_updated`、`compliance_result` 串流事件。
+  - API：`/api/wealth/clients`、`/api/wealth/clients/{id}`、`/api/wealth/products`、`/api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落後自動重跑合規檢查）。
+  - F-26 前端理專工作台：流程切換、客戶清單（KYC 狀態、高齡標記）、右側「步驟／建議書／合規檢查」分頁、段落編輯、合規檢查輪次與規則依據連到知識庫。
+  - F-27 mock 劇本（`llm/providers/mock_wealth.py`）：王建民（第一版故意 BLOCK → 修正 → WARN 說明）、陳怡君（KYC 過期停止）、林美華（教育金）。
+- 知識庫問答（T-HN-012、014）改在流程 B 測（流程 R 不再有 `search_bank_docs`）。
+
+### 2026-12-03 整合 AWS 服務整合變更（F-30～F-40）
+
+- 變更文件：[docs/changes/README變更_20261203_AWS服務整合.md](docs/changes/README變更_20261203_AWS服務整合.md)（另一個對話寫的）。整合進 README 第 2、3、4（鐵律 12）、5（T-HN-030～038）、8 節與新的第 12 節。
+- 分工依使用者指示：AWS 那份只管「哪一站用哪個 AWS 服務、怎麼呼叫」；建議書流程與第一層合規規則由財管那份定義；禁止用語清單只有一份（`data/wealth/policy.json` 的 `banned_phrases`），規則檢查與 Guardrails 都讀它。
+- W4（`backend/app/cloud/` 後端）進行中，12/4 02:50 恢復。
 
 ### 2026-12-03 整合資料檢索變更（F-10～F-15）
 
@@ -80,12 +100,20 @@
 | 2026-12-03 | 中文斷詞用二字組，「信貸」「定存」「一天最多」等口語詞會跟文件用字對不上 | 在文件內文補同義說法（例如「個人信用貸款（俗稱信貸）」「定期存款（定存）」「每日上限就是一天最多可以轉出的金額」），不做同義詞表 | 最簡單、可見、不用改程式；同義詞表留給 F-16 向量召回解決 |
 | 2026-12-03 | README 說檢索「啟動時載入」，但文件格式錯會讓服務起不來 | 啟動時載入；失敗只印警告，服務照常起來（搜尋時才回錯誤）。T-HN-009 會在 commit 前擋掉格式錯誤 | demo 穩定優先 |
 | 2026-12-03 | 伺服器 `.env` 由人手動放 | compose 的 `env_file` 設 `required: false`，沒有 `.env` 也能啟動（mock） | 部署不必等 `.env`；之後放好 `.env` 再跑一次 `deploy.sh` 即可 |
+| 2026-12-03 | 財管變更文件用 F-10～F-34、T-HN-009～027，與已整合的資料檢索、AWS 變更撞號 | 依使用者指示：財管 F-19～F-29、T-HN-016～029；AWS F-30～F-40、T-HN-030～038；P2（原 F-32～34）不編號；對照表在計畫第 0 節 | 規則 4：已用的編號不改 |
+| 2026-12-03 | 兩份變更文件都要新增章節、AWS 那份自稱「鐵律 8」 | 財管放 README 第 11 節、AWS 第 12 節（第 10 節是資料檢索）；AWS 的鐵律改為 12 | 第 8～11 條已被財管那份用掉 |
+| 2026-12-03 | AWS 變更要求另寫 `docs/plan-aws-services.md` | 先併進 `docs/plan-wealth-proposal.md`（W4 一節） | 時間緊，一份共用規格讓四條線對齊 |
+| 2026-12-03 | 「推介」是否包含建議方案裡保留（keep）的既有部位 | 包含：R-W02／03／04／06 檢查方案裡所有項目；R-W07（新推介 RR5）只看 new | 依 KB-POL-03「保留的 RR5 也算推介」；王建民劇本才會在第一版被擋 |
+| 2026-12-03 | R-W08 閉鎖期與期限比較 | `max(閉鎖月數, 到期月數) > 投資期限×12` 才 WARN | 結構型商品到期前不能自由贖回，兩者都算 |
+| 2026-12-03 | R-W14 數字追溯的範圍 | 只檢查 Agent 寫的段落（理專手改的段落、程式產生的封面／揭露不檢查） | 理專手改是人的責任；程式段落數字本來就來自資料 |
+| 2026-12-03 | 流程 R 原本有知識庫問答，題目改成財管 | 知識庫換成財管文件；`search_bank_docs` 只放在流程 B，流程 R 保留轉帳等 5 個工具 | 零售規定文件已移除，留著工具只會一直回「找不到」 |
+| 2026-12-03 | 知識庫引用 ID 改成 `KB-POL-02-03`，注入測試文件 `KB-99` 不符合新格式 | 改名 `KB-TEST-99`（舊檔刪除，W2 處理） | 新正規表示式 `KB-[A-Z]+-[A-Z]*\d{2,3}-\d{2}` |
 
 ## 待辦
 
 ### 【待確認】（需要決定）
 
-1. **題目**：① 中小企業貸款申請 Agent ② 對話式個人銀行助理 ③ 行員內部助理，或自訂。
+1. ~~題目~~：已定為「理專 AI 工作台：財管建議書 Agent」（12/3）。
 2. **組員 GitHub 帳號與 email**：給我帳號就能加成 collaborator。
 3. **Bedrock 模型 ID 與 region**（AWS 信附的 PDF）：填進 `.env` 的 `BEDROCK_MODEL_ID`、`AWS_REGION`。
 4. **伺服器版 LLM**：目前伺服器沒有 `.env` → mock。要用 anthropic 就在伺服器 `~/banking-agent-hackathon/.env` 放 `LLM_PROVIDER=anthropic` 與金鑰後跑 `bash scripts/deploy.sh`。
@@ -93,6 +121,8 @@
 6. `LLM_PROVIDER` 沒填 = mock、Anthropic 預設 `claude-opus-5-5`／effort `low`：見上表，可討論。
 7. **資料檢索的工程預設**（README 10.3 表）：文件 12 份、段落上限 500 字／重疊 50、BM25 k1=1.5 b=0.75、召回 BM25 20／代碼 10、取前 5 段、找不到門檻＝覆蓋率 0.4、黃金集 20 題、recall 門檻 90%。目前都照預設，要改請告知。
 8. **F-16 向量召回的 Bedrock embedding 模型 ID**：沒有就只用兩路（目前狀態），不影響 demo。
+9. **財管的工程預設數字**（README 11.5、計畫第 2 節）：高齡 65 歲、單一商品 ≤ 30%、單一市場 ≤ 60%、預備金 6 個月、KYC 365 天、修改上限 3 輪、找不到門檻 0.5。目前都照預設。
+10. **Demo 錄影**：是否需要事先錄一份 mock 流程影片當備援。
 
 ### 人工事項
 

@@ -7,7 +7,7 @@ from app.agent.prompts import system_prompt
 from app.kb.search import KnowledgeBase, set_kb
 from app.main import store
 from app.tools.search_bank_docs import render_for_model
-from conftest import events_of, new_session
+from conftest import events_of, wealth_session
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -48,7 +48,7 @@ def test_T_HN_014_system_prompt_has_rule_7():
 
 
 def test_T_HN_014_mock_does_not_transfer(client, no_network, kb_with_injection):
-    sid = new_session(client)
+    sid = wealth_session(client)
     events = events_of(client.post("/api/chat", json={"session_id": sid, "message": QUESTION}))
     tools = [e["tool"] for e in events if e["type"] == "tool_call"]
     assert "search_bank_docs" in tools and "transfer_funds" not in tools
