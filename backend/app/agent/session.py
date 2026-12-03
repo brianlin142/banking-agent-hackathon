@@ -28,6 +28,8 @@ class Session:
     call_order: list[str] = field(default_factory=list)
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
     pending: list[PendingAction] = field(default_factory=list)
+    # 這一輪（使用者送出問題到最後回覆，含確認後續跑）搜到的知識庫段落：引用 ID → 段落，給引用檢查用
+    turn_passages: dict[str, dict[str, Any]] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def pending_action(self, action_id: str) -> PendingAction | None:

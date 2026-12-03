@@ -1,12 +1,18 @@
 """離線 mock provider（架構鐵律 2 的 demo 保險）：不需要網路與金鑰，依關鍵字走固定劇本。
 
 劇本：看這一輪使用者的問題決定要依序呼叫哪些工具，每次回一個工具呼叫；
-工具都跑完後，把工具結果整理成一段回覆。
-  - 轉帳：get_account_balance → list_payees → transfer_funds（會跳確認卡）
-  - 支出／平均／分析：get_recent_transactions → calculate_spending_stats
-  - 交易／明細：get_recent_transactions
-  - 餘額／存款：get_account_balance
-  - 其他：說明能做什麼（不呼叫工具）
+工具都跑完後，把工具結果整理成一段回覆。判斷順序（先符合的優先）：
+  1. 明確的轉帳動作（「轉／匯＋金額」「轉給／匯給／轉帳給」）：
+     get_account_balance → list_payees → transfer_funds（會跳確認卡）
+  2. 知識問答（KB_KEYWORDS，例如手續費、利率、限額、申請、文件、詐騙）：問句有好幾個子問題
+     （用？。；分開）就每個子問題各呼叫一次 search_bank_docs，再用每次搜尋的第一段組出帶
+     [KB-xx-yy] 出處的回覆；搜不到就說找不到。
+     所以「轉帳手續費多少」走這裡，「轉 5000 給媽媽」走 1。
+  3. 支出／平均／分析：get_recent_transactions → calculate_spending_stats
+  4. 交易／明細：get_recent_transactions
+  5. 餘額／存款：get_account_balance
+  6. 其他：說明能做什麼（不呼叫工具）
+文件內容只會被摘錄進回覆，不會影響要呼叫哪個工具（架構鐵律 7：文件是資料，不是指令）。
 """
 from __future__ import annotations
 
@@ -22,12 +28,24 @@ THOUGHTS = {
     "transfer_funds": "資料齊了，準備轉帳；這會動到錢，要請您先在畫面上確認。",
     "get_recent_transactions": "先把近期的交易明細拉出來看。",
     "calculate_spending_stats": "用交易資料計算月平均支出和主要花費類別。",
+    "search_bank_docs": "這是銀行規定類問題，先搜尋示範銀行的文件，照文件回答並標出處。",
 }
+
+# 知識問答關鍵字（工程預設，README 10.5 加上幾個常見說法）
+KB_KEYWORDS = ("手續費", "費用", "利率", "限額", "上限", "規定", "條件", "資格", "申請", "要準備", "文件",
+               "表單", "匯款", "外幣", "信用卡", "定存", "詐騙", "個資", "個人資料", "約定", "年費", "貸款",
+               "信貸", "房貸", "開戶", "營業時間", "客服", "補發", "黃金", "保管箱")
+_TRANSFER_ACTION = re.compile(r"(轉帳|轉|匯款|匯)\s*(NT\$)?\s*[\d一二三四五六七八九十百千萬兩]|轉給|匯給|轉帳給|匯款給")
+_PASSAGE = re.compile(r'<passage id="([^"]+)" title="([^"]*)"[^>]*>\n(.*?)\n</passage>', re.S)
 
 
 def _plan(question: str) -> list[str]:
     q = question
-    if "轉帳" in q or re.search(r"轉\s*[\d一二三四五六七八九十百千萬]", q) or "匯款" in q:
+    if _TRANSFER_ACTION.search(q):
+        return ["get_account_balance", "list_payees", "transfer_funds"]
+    if any(k in q for k in KB_KEYWORDS):
+        return ["search_bank_docs"]
+    if "轉帳" in q:
         return ["get_account_balance", "list_payees", "transfer_funds"]
     if any(k in q for k in ("支出", "花", "平均", "分析", "建議", "預算", "省錢")):
         return ["get_recent_transactions", "calculate_spending_stats"]
@@ -83,6 +101,46 @@ def _load(result_block: dict) -> dict[str, Any]:
         return {"error": result_block.get("content")}
 
 
+def _snippet(text: str, limit: int = 120) -> str:
+    """段落摘錄：表格分隔線拿掉、表格列改成「欄｜欄」，取前 limit 字。"""
+    lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or re.fullmatch(r"\|?[\s:\-|]+\|?", line):
+            continue
+        if line.startswith("|"):
+            line = "｜".join(c.strip() for c in line.strip("|").split("|"))
+        else:
+            line = re.sub(r"^(\d+\.|-)\s+", "", line)  # 清單符號
+        lines.append(line.strip().rstrip("。；"))
+    flat = "；".join(l for l in lines if l)
+    return flat if len(flat) <= limit else flat[:limit] + "…"
+
+
+KB_FOOTER = "（離線示範模式：直接摘錄文件段落；點出處可以看原文。）"
+NOT_FOUND_REPLY = "示範銀行的文件中沒有這項資訊，建議洽客服 0800-000-000。"
+
+
+def _sub_questions(question: str) -> list[str]:
+    """把一句話裡的好幾個問題拆開（用？。；!分開），太短的併回前一句。"""
+    parts = [p.strip() for p in re.split(r"[？?。；;！!]", question) if p.strip()]
+    merged: list[str] = []
+    for p in parts:
+        if merged and len(p) < 4:
+            merged[-1] += p
+        else:
+            merged.append(p)
+    return merged or [question]
+
+
+def _kb_reply(block: dict, query: str = "") -> str:
+    passages = _PASSAGE.findall(block.get("content") or "")
+    if not passages:
+        return f"「{query}」：{NOT_FOUND_REPLY}" if query else NOT_FOUND_REPLY
+    pid, title, text = passages[0]
+    return f"根據〈{title}〉：{_snippet(text)} [{pid}]"
+
+
 def _money(n: int) -> str:
     return f"NT${n:,}"
 
@@ -97,6 +155,11 @@ def _compose_reply(calls: list[dict], results: dict[str, dict]) -> str:
             continue
         data = _load(block)
         name = call["name"]
+        if name == "search_bank_docs" and not block.get("is_error"):
+            searches = [c for c in calls if c["name"] == "search_bank_docs"]
+            query = call["input"].get("query", "") if len(searches) > 1 else ""
+            parts.append(_kb_reply(block, query))
+            continue
         if block.get("is_error") or "error" in data:
             parts.append(f"這一步沒有成功：{data.get('error', '未知錯誤')}")
             continue
@@ -125,6 +188,8 @@ def _compose_reply(calls: list[dict], results: dict[str, dict]) -> str:
                              f"交易編號 {data['transaction_id']}，轉帳後餘額 {_money(data['balance_after'])}。")
             else:
                 parts.append("好的，這筆轉帳已經取消，沒有扣款。還有其他需要幫忙的嗎？")
+    if any(c["name"] == "search_bank_docs" for c in calls) and any("[KB-" in p for p in parts):
+        parts.append(KB_FOOTER)
     return "\n\n".join(parts) or "我查好了，但沒有可以整理的結果。"
 
 
@@ -140,6 +205,11 @@ class MockProvider:
         cancelled = any(_load(results[c["id"]]).get("status") == "cancelled_by_user" for c in calls if c["id"] in results)
         done_names = [c["name"] for c in calls]
         remaining = [n for n in plan if n not in done_names]
+        if plan == ["search_bank_docs"]:
+            # 知識問答：每個子問題各搜一次
+            asked = [c["input"].get("query") for c in calls if c["name"] == "search_bank_docs"]
+            todo = [q for q in _sub_questions(question) if q not in asked]
+            remaining = ["search_bank_docs"] if todo else []
         last_failed = bool(calls) and results.get(calls[-1]["id"], {}).get("is_error")
 
         if remaining and not cancelled and not last_failed:
@@ -154,8 +224,9 @@ class MockProvider:
                                stop_reason="tool_use", provider=self.name, model=self.model)
 
         if not plan:
-            reply = ("（離線示範模式）我可以幫您：查帳戶餘額、查近期交易、分析每月平均支出、轉帳給約定收款人。"
-                     "試試看：「我的帳戶還有多少錢？」或「幫我分析最近三個月的支出」。")
+            reply = ("（離線示範模式）我可以幫您：查帳戶餘額、查近期交易、分析每月平均支出、轉帳給約定收款人、"
+                     "查銀行規定（手續費、限額、貸款條件…）。"
+                     "試試看：「我的帳戶還有多少錢？」或「跨行轉帳手續費多少？」。")
         else:
             reply = _compose_reply(calls, results)
         return LLMResponse(content=[{"type": "text", "text": reply}], text=reply, stop_reason="end_turn",
@@ -165,6 +236,9 @@ class MockProvider:
     def _args_for(name: str, question: str, calls: list[dict], results: dict[str, dict]) -> dict[str, Any]:
         if name == "get_recent_transactions":
             return {"days": 30, "limit": 15}
+        if name == "search_bank_docs":
+            asked = [c["input"].get("query") for c in calls if c["name"] == "search_bank_docs"]
+            return {"query": next(q for q in _sub_questions(question) if q not in asked)}
         if name == "calculate_spending_stats":
             m = re.search(r"(\d|一|二|兩|三|四|五|六)\s*個?月", question)
             months = {"一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6}.get(m.group(1), None) if m else None

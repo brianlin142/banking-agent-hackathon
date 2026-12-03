@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, streamEvents } from "./api";
 import { ChatPanel } from "./components/ChatPanel";
+import { CitationDrawer } from "./components/CitationDrawer";
 import { CustomerBar } from "./components/CustomerBar";
 import { StepsPanel, type Turn } from "./components/StepsPanel";
-import type { AgentEvent, ChatItem, CustomerDetail, CustomerSummary, Health, PendingCard } from "./types";
+import type { AgentEvent, ChatItem, Citation, CustomerDetail, CustomerSummary, Health, PendingCard } from "./types";
 
 const DEFAULT_CUSTOMER = "P001";
 
@@ -17,6 +18,7 @@ export default function App() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState<PendingCard[]>([]);
   const [busy, setBusy] = useState(false);
+  const [citation, setCitation] = useState<Citation | null>(null);
   const nextId = useRef(1);
 
   const refreshDetail = useCallback((id: string) => api.customer(id).then(setDetail).catch(() => setDetail(null)), []);
@@ -28,6 +30,7 @@ export default function App() {
       setItems([]);
       setTurns([]);
       setPending([]);
+      setCitation(null);
       refreshDetail(id);
     },
     [refreshDetail],
@@ -39,12 +42,12 @@ export default function App() {
     startSession(DEFAULT_CUSTOMER);
   }, [startSession]);
 
-  const push = (role: ChatItem["role"], text: string) =>
-    setItems((prev) => [...prev, { id: nextId.current++, role, text }]);
+  const push = (role: ChatItem["role"], text: string, citations?: Citation[]) =>
+    setItems((prev) => [...prev, { id: nextId.current++, role, text, citations }]);
 
   const handleEvent = (turnId: number) => (e: AgentEvent) => {
     setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, events: [...t.events, e] } : t)));
-    if (e.type === "message") push("assistant", e.text);
+    if (e.type === "message") push("assistant", e.text, e.citations);
     if (e.type === "error") push("error", e.message);
     if (e.type === "confirmation_required")
       setPending((prev) => [...prev, { action_id: e.action_id, title: e.card.title, fields: e.card.fields }]);
@@ -101,8 +104,19 @@ export default function App() {
         onReset={reset}
       />
       <div className="layout">
-        <ChatPanel items={items} pending={pending} busy={busy} isBusiness={isBusiness} onSend={send} onDecide={decide} />
-        <StepsPanel turns={turns} />
+        <ChatPanel
+          items={items}
+          pending={pending}
+          busy={busy}
+          isBusiness={isBusiness}
+          onSend={send}
+          onDecide={decide}
+          onOpenCitation={setCitation}
+        />
+        <div className="side">
+          <StepsPanel turns={turns} />
+          {citation && <CitationDrawer citation={citation} onClose={() => setCitation(null)} />}
+        </div>
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/app backend/app
 COPY data/seed data/seed
+COPY data/kb data/kb
 COPY --from=frontend /build/dist frontend/dist
 WORKDIR /srv/backend
 EXPOSE 3300

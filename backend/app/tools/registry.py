@@ -32,6 +32,8 @@ class Tool:
     summarize: Callable[[dict[str, Any]], str] | None = None
     # 需要確認的工具：產生確認卡內容；不合法（餘額不足等）時丟 BankError，就不跳卡、直接回錯誤給 Agent
     describe_action: Callable[[dict[str, Any], ToolContext], dict[str, Any]] | None = None
+    # 回給模型的文字；沒給就把結果轉成 JSON（例如 search_bank_docs 要包成 <documents>）
+    render_for_model: Callable[[dict[str, Any]], str] | None = None
 
     def spec(self) -> ToolSpec:
         return ToolSpec(name=self.name, description=self.description, input_schema=self.input_schema)

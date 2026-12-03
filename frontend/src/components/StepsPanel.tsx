@@ -9,6 +9,7 @@ export const TOOL_LABELS: Record<string, string> = {
   calculate_spending_stats: "計算支出統計",
   list_payees: "查約定收款人",
   transfer_funds: "轉帳",
+  search_bank_docs: "搜尋銀行文件",
 };
 
 export interface Turn {
@@ -35,7 +36,11 @@ function Step({ event, results }: { event: AgentEvent; results: Map<string, Extr
           <span className="badge">呼叫工具</span>
           <strong>{TOOL_LABELS[event.tool] ?? event.tool}</strong> <code>{event.tool}</code>
           {event.requires_confirmation && <span className="badge badge-warn">需確認</span>}
-          <pre>{JSON.stringify(event.input, null, 1)}</pre>
+          {event.tool === "search_bank_docs" ? (
+            <div className="step-query">查詢：「{String(event.input.query ?? "")}」</div>
+          ) : (
+            <pre>{JSON.stringify(event.input, null, 1)}</pre>
+          )}
           <div className="step-result">
             {result ? `→ ${result.summary}` : event.requires_confirmation ? "→ 等待使用者確認…" : "→ 執行中…"}
           </div>

@@ -15,6 +15,7 @@ import uuid
 from typing import Any, Iterator
 
 from ..bank.store import BankError, BankStore
+from ..kb.citations import validate_citations
 from ..llm.gateway import get_gateway
 from ..llm.types import LLMError
 from ..tools.registry import ToolContext, load_tools, tool_specs
@@ -34,8 +35,11 @@ def _generic_summary(result: dict) -> str:
     return text if len(text) <= 120 else text[:117] + "…"
 
 
-def _result_block(call_id: str, data: dict, is_error: bool = False) -> dict:
-    block = {"type": "tool_result", "tool_use_id": call_id, "content": _json(data)}
+def _result_block(call_id: str, data: dict, is_error: bool = False, tool_name: str | None = None) -> dict:
+    """給模型的 tool_result。工具有 render_for_model 時用它（例如知識庫包成 <documents>），否則用 JSON。"""
+    tool = load_tools().get(tool_name or "")
+    content = tool.render_for_model(data) if (tool and tool.render_for_model and not is_error) else _json(data)
+    block = {"type": "tool_result", "tool_use_id": call_id, "content": content}
     if is_error:
         block["is_error"] = True
     return block
@@ -56,6 +60,18 @@ def _run_tool(name: str, args: dict, ctx: ToolContext) -> tuple[dict, bool, str]
     return result, False, summary
 
 
+def _record_passages(session: Session, result: Any) -> None:
+    """工具結果裡有知識庫段落時，記進這一輪的段落清單（引用檢查用）。"""
+    if isinstance(result, dict) and isinstance(result.get("passages"), list):
+        for p in result["passages"]:
+            if isinstance(p, dict) and p.get("id"):
+                session.turn_passages[p["id"]] = p
+
+
+def _message(session: Session, text: str) -> Event:
+    return {"type": "message", "text": text, "citations": validate_citations(text, session.turn_passages)}
+
+
 def _flush_results(session: Session) -> list[dict]:
     """依呼叫順序取出這一批 tool_result blocks，並清空暫存。"""
     blocks = [session.results[cid] for cid in session.call_order if cid in session.results]
@@ -65,6 +81,7 @@ def _flush_results(session: Session) -> list[dict]:
 
 def run_turn(store: BankStore, session: Session, user_text: str) -> Iterator[Event]:
     """使用者送出一句話。"""
+    session.turn_passages = {}
     leftover: list[dict] = []
     if any(p.status == "pending" for p in session.pending):
         # 還有沒確認的動作就問了新問題：視為取消，讓對話歷史保持完整
@@ -99,7 +116,8 @@ def resume(store: BankStore, session: Session, action_id: str, approve: bool) ->
     else:
         action.status = "cancelled"
         result, is_error, summary = {"status": "cancelled_by_user", "reason": "使用者在確認卡按了取消，沒有執行"}, False, "使用者取消，沒有執行"
-    session.results[action.call_id] = _result_block(action.call_id, result, is_error)
+    _record_passages(session, result)
+    session.results[action.call_id] = _result_block(action.call_id, result, is_error, action.tool)
     yield {"type": "tool_result", "call_id": action.call_id, "tool": action.tool, "ok": not is_error and approve,
            "summary": summary, "result": result, "decision": "approved" if approve else "cancelled"}
 
@@ -128,7 +146,7 @@ def _loop(store: BankStore, session: Session) -> Iterator[Event]:
         for thought in response.thoughts:
             yield {"type": "thought", "text": thought}
         if not response.tool_calls:
-            yield {"type": "message", "text": response.text or "（沒有回覆內容）"}
+            yield _message(session, response.text or "（沒有回覆內容）")
             yield {"type": "done", "status": "completed"}
             return
         if response.text:
@@ -155,7 +173,8 @@ def _loop(store: BankStore, session: Session) -> Iterator[Event]:
                        "tool": call.name, "input": call.input, "card": card}
                 continue
             result, is_error, summary = _run_tool(call.name, call.input, ctx)
-            session.results[call.id] = _result_block(call.id, result, is_error)
+            _record_passages(session, result)
+            session.results[call.id] = _result_block(call.id, result, is_error, call.name)
             yield {"type": "tool_result", "call_id": call.id, "tool": call.name, "ok": not is_error,
                    "summary": summary, "result": result}
 
@@ -164,5 +183,5 @@ def _loop(store: BankStore, session: Session) -> Iterator[Event]:
             return
         session.messages.append({"role": "user", "content": _flush_results(session)})
 
-    yield {"type": "message", "text": "這個問題需要的步驟太多，我先停在這裡。可以把問題拆小一點再問我嗎？"}
+    yield _message(session, "這個問題需要的步驟太多，我先停在這裡。可以把問題拆小一點再問我嗎？")
     yield {"type": "done", "status": "completed"}

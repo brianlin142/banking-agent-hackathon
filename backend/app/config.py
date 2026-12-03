@@ -22,6 +22,7 @@ class Settings:
     bedrock_model_id: str
     aws_region: str
     data_dir: Path
+    kb_dir: Path
     static_dir: Path
 
 
@@ -33,5 +34,6 @@ def load_settings() -> Settings:
         bedrock_model_id=_env("BEDROCK_MODEL_ID"),
         aws_region=_env("AWS_REGION", _env("AWS_DEFAULT_REGION", "us-east-1")),
         data_dir=Path(_env("DATA_DIR", str(REPO_ROOT / "data" / "seed"))),
+        kb_dir=Path(_env("KB_DIR", str(REPO_ROOT / "data" / "kb"))),
         static_dir=Path(_env("STATIC_DIR", str(REPO_ROOT / "frontend" / "dist"))),
     )

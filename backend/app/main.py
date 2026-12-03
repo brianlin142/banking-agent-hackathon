@@ -13,6 +13,8 @@ from .agent import loop
 from .agent.session import SessionManager
 from .bank.store import BankError, BankStore
 from .config import load_settings
+from .kb.loader import KBFormatError
+from .kb.search import get_kb
 from .llm.gateway import get_gateway
 from .llm.types import LLMError
 from .tools.registry import load_tools
@@ -20,6 +22,10 @@ from .tools.registry import load_tools
 settings = load_settings()
 store = BankStore(settings.data_dir)
 sessions = SessionManager()
+try:
+    get_kb()  # 啟動時就載入 data/kb 並建索引（F-11），第一題不用等
+except (KBFormatError, OSError) as exc:  # 文件格式錯不讓整個服務起不來（demo 穩定優先）；搜尋時會回錯誤
+    print(f"[kb] 知識庫載入失敗：{exc}", flush=True)
 
 app = FastAPI(title="banking-agent-hackathon", version="0.1.0")
 
