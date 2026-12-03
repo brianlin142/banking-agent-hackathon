@@ -46,6 +46,7 @@ class ChatIn(BaseModel):
 class DecisionIn(BaseModel):
     session_id: str
     approve: bool
+    edits: dict | None = None   # F-31 核對卡：理專改過的值
 
 
 def _stream(session, make_events) -> StreamingResponse:
@@ -138,7 +139,7 @@ def chat(body: ChatIn) -> StreamingResponse:
 @app.post("/api/actions/{action_id}")
 def decide(action_id: str, body: DecisionIn) -> StreamingResponse:
     session = _session(body.session_id)
-    return _stream(session, lambda: loop.resume(store, session, action_id, body.approve))
+    return _stream(session, lambda: loop.resume(store, session, action_id, body.approve, body.edits))
 
 
 def _doc_meta(kb, d) -> dict:

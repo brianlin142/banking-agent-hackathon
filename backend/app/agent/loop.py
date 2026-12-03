@@ -112,7 +112,8 @@ def run_turn(store: BankStore, session: Session, user_text: str) -> Iterator[Eve
     yield from _loop(store, session)
 
 
-def resume(store: BankStore, session: Session, action_id: str, approve: bool) -> Iterator[Event]:
+def resume(store: BankStore, session: Session, action_id: str, approve: bool,
+           edits: dict | None = None) -> Iterator[Event]:
     """使用者在確認卡按了確認或取消。"""
     action = session.pending_action(action_id)
     if action is None:
@@ -122,7 +123,8 @@ def resume(store: BankStore, session: Session, action_id: str, approve: bool) ->
     ctx = ToolContext(store=store, customer_id=session.customer_id, session=session)
     if approve:
         action.status = "approved"
-        result, is_error, summary = _run_tool(action.tool, action.input, ctx)
+        args = {**action.input, "_confirmed_edits": edits} if edits else action.input  # F-31 核對卡改過的值
+        result, is_error, summary = _run_tool(action.tool, args, ctx)
     else:
         action.status = "cancelled"
         result, is_error, summary = {"status": "cancelled_by_user", "reason": "使用者在確認卡按了取消，沒有執行"}, False, "使用者取消，沒有執行"

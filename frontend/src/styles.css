@@ -261,3 +261,17 @@ button.cite:hover { background: #cfe8de; }
 .seg { padding: 3px 6px; border-radius: 4px; line-height: 1.6; font-size: 0.9rem; }
 .seg-client { background: #f6fbf9; }
 .seg-negative { background: var(--err-soft); }
+
+/* F-31 文件判讀核對卡 */
+.confirm-card.confirm-wide { max-width: 100%; }
+.confirm-table-wrap { margin-top: 10px; overflow-x: auto; }
+.confirm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.confirm-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid #e8d2a8; }
+.confirm-table td { padding: 3px 4px; border-bottom: 1px dashed #eee; }
+.confirm-table input { width: 100%; min-width: 64px; box-sizing: border-box; border: 1px solid #ddd; border-radius: 4px; padding: 3px 5px; font: inherit; background: #fff; }
+.confirm-table td.cell-low input { background: #fff3b0; border-color: #e0b400; }
+.confirm-table td.conf-low { color: #a66b00; font-weight: 700; text-align: center; }
+.confirm-table td.conf-high { color: var(--muted); text-align: center; }
+.confirm-hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.confirm-notice { font-size: 12px; color: #a00; margin-top: 8px; }
+.confirm-table td:first-child input { min-width: 170px; }

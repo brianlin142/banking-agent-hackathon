@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChatItem, Citation, PendingCard } from "../types";
+import type { ChatItem, Citation, EditableRow, PendingCard } from "../types";
 import { CitedText } from "./CitedText";
 import { ConfirmCard } from "./ConfirmCard";
 
@@ -14,7 +14,7 @@ interface Props {
   busy: boolean;
   isBusiness: boolean;
   onSend: (text: string) => void;
-  onDecide: (actionId: string, approve: boolean) => void;
+  onDecide: (actionId: string, approve: boolean, edits?: { rows: EditableRow[] }) => void;
   onOpenCitation: (c: Citation) => void;
   samples?: string[];
   placeholder?: string;
@@ -44,7 +44,7 @@ export function ChatPanel({ items, pending, busy, isBusiness, onSend, onDecide, 
           </div>
         ))}
         {pending.map((card) => (
-          <ConfirmCard key={card.action_id} card={card} busy={busy} onDecide={(ok) => onDecide(card.action_id, ok)} />
+          <ConfirmCard key={card.action_id} card={card} busy={busy} onDecide={(ok, edits) => onDecide(card.action_id, ok, edits)} />
         ))}
         {busy && <div className="typing">Agent 處理中…</div>}
         <div ref={bottom} />

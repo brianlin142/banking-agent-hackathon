@@ -1,6 +1,6 @@
 """T-HN-031 mock 離線全流程（錄音 → 逐字稿 → 面談紀錄）；T-HN-033 KYC 落差不改屬性。
 
-T-HN-031 的「示範對帳單 → 核對卡」屬 F-31（extract_document），還沒做；這裡先測錄音這一半。
+T-HN-031 的「示範對帳單 → 核對卡 → 確認」在 test_doc_extract.py；這裡的子行程測試兩半都跑，確認沒有 import boto3。
 """
 from __future__ import annotations
 
@@ -75,6 +75,10 @@ with TestClient(app) as c:
     load_tools()['transcribe_meeting'].handler({'file_id': fid}, ctx)
     r = load_tools()['summarize_meeting'].handler({'file_id': fid}, ctx)
     assert r['kyc_gaps'], r
+    png = (pathlib.Path('..') / 'data' / 'demo' / 'statement_wang.png').read_bytes()
+    fid2 = c.post('/api/uploads', files={'file': ('statement_wang.png', png, 'image/png')}, data={'session_id': 's'}).json()['file_id']
+    card = load_tools()['extract_document'].describe_action({'file_id': fid2}, ctx)
+    assert len(card['editable']['rows']) == 4, card
     c.post('/api/reset')
 print(','.join(m for m in ('boto3', 'botocore', 'anthropic') if m in sys.modules))
 """

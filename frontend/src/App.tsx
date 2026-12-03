@@ -21,6 +21,7 @@ import type {
   Health,
   MeetingState,
   PendingCard,
+  EditableRow,
   Proposal,
   WealthClient,
   Workflow,
@@ -109,7 +110,7 @@ export default function App() {
     if (e.type === "message") push("assistant", e.text, e.citations);
     if (e.type === "error") push("error", e.message);
     if (e.type === "confirmation_required")
-      setPending((prev) => [...prev, { action_id: e.action_id, title: e.card.title, fields: e.card.fields }]);
+      setPending((prev) => [...prev, { action_id: e.action_id, ...e.card }]);
   };
 
   const run = async (turnId: number, url: string, body: unknown) => {
@@ -133,11 +134,11 @@ export default function App() {
     run(turnId, "/api/chat", { session_id: sessionId, message: text });
   };
 
-  const decide = (actionId: string, approve: boolean) => {
+  const decide = (actionId: string, approve: boolean, edits?: { rows: EditableRow[] }) => {
     setPending((prev) => prev.filter((p) => p.action_id !== actionId));
     push("user", approve ? "（按下確認）" : "（按下取消）");
     const turnId = turns.length ? turns[turns.length - 1].id : nextId.current++;
-    run(turnId, `/api/actions/${actionId}`, { session_id: sessionId, approve });
+    run(turnId, `/api/actions/${actionId}`, { session_id: sessionId, approve, ...(approve && edits ? { edits } : {}) });
   };
 
   // 上傳（F-31／F-32）：音檔 → 請 Agent 轉逐字稿並整理；圖片／PDF → 請 Agent 判讀（F-31）

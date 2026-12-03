@@ -26,6 +26,16 @@ def _to_converse_messages(messages: list[Message]) -> list[dict[str, Any]]:
             kind = b.get("type")
             if kind == "text" and b.get("text"):
                 converted.append({"text": b["text"]})
+            elif kind in ("image", "document") and isinstance(b.get("source"), dict):  # F-31 看圖
+                import base64
+                src = b["source"]
+                raw = base64.b64decode(src.get("data", ""))
+                media = src.get("media_type", "")
+                if kind == "image":
+                    fmt = "jpeg" if media.endswith(("jpeg", "jpg")) else "png"
+                    converted.append({"image": {"format": fmt, "source": {"bytes": raw}}})
+                else:
+                    converted.append({"document": {"format": "pdf", "name": "uploaded-document", "source": {"bytes": raw}}})
             elif kind == "tool_use":
                 converted.append({"toolUse": {"toolUseId": b["id"], "name": b["name"], "input": b.get("input") or {}}})
             elif kind == "tool_result":

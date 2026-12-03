@@ -1,0 +1,54 @@
+{
+ "note": "虛構示範資料：王建民（虛構）在示範證券（虛構）的月對帳單判讀結果（手寫，對應 data/demo/statement_wang.png，由 scripts/make_demo_statement.py 產生）。第 3 筆市值看不清楚，故意填 null、信心低。",
+ "kind": "statement",
+ "match": {
+  "filenames": [
+   "statement_wang.png",
+   "statement_wang.jpg",
+   "statement_wang.pdf"
+  ],
+  "sha256": [
+   "216ba95803cd376b7dda5b2fbf78436275f77b2afe1fcaaa1cbcfe17a0cd847d"
+  ]
+ },
+ "default": true,
+ "result": {
+  "doc_type": "對帳單",
+  "institution": "示範證券（虛構）",
+  "date": "2026-11-30",
+  "holdings": [
+   {
+    "name": "示範台灣高股息 ETF（虛構）",
+    "code": "D0056",
+    "units": 12000,
+    "market_value": 456000,
+    "currency": "TWD",
+    "confidence": "高"
+   },
+   {
+    "name": "示範美國公債基金（虛構）",
+    "code": "DF-201",
+    "units": 3200.5,
+    "market_value": 312800,
+    "currency": "TWD",
+    "confidence": "高"
+   },
+   {
+    "name": "示範亞洲科技基金（虛構）",
+    "code": "DF-388",
+    "units": 1150,
+    "market_value": null,
+    "currency": "TWD",
+    "confidence": "低"
+   },
+   {
+    "name": "示範美元貨幣基金（虛構）",
+    "code": "DF-910",
+    "units": 5000,
+    "market_value": 5120,
+    "currency": "USD",
+    "confidence": "高"
+   }
+  ]
+ }
+}

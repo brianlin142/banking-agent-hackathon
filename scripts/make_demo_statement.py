@@ -1,0 +1,66 @@
+"""產生 F-31 示範用的他行對帳單圖片（虛構）：data/demo/statement_wang.png。
+
+全部是虛構資料（示範證券、虛構商品），只給 demo 上傳用；mock 模式依檔名或 sha256 對到
+data/demo/fixtures/statement_wang.json。第 3 筆的市值故意弄糊，示範「低信心欄位標黃」。
+執行：uv run --with pillow python scripts/make_demo_statement.py
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "data" / "demo" / "statement_wang.png"
+FIXTURE = ROOT / "data" / "demo" / "fixtures" / "statement_wang.json"
+FONTS = ["/System/Library/Fonts/Hiragino Sans GB.ttc", "/System/Library/Fonts/STHeiti Medium.ttc",
+         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"]
+
+ROWS = [("示範台灣高股息 ETF（虛構）", "D0056", "12,000", "456,000", "TWD"),
+        ("示範美國公債基金（虛構）", "DF-201", "3,200.5", "312,800", "TWD"),
+        ("示範亞洲科技基金（虛構）", "DF-388", "1,150", "■■■,■■0", "TWD"),
+        ("示範美元貨幣基金（虛構）", "DF-910", "5,000", "5,120", "USD")]
+
+
+def font(size: int) -> ImageFont.FreeTypeFont:
+    for f in FONTS:
+        if Path(f).exists():
+            return ImageFont.truetype(f, size)
+    raise SystemExit("找不到中文字型")
+
+
+def main() -> None:
+    img = Image.new("RGB", (1200, 760), "white")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, 1200, 90], fill="#1f4e79")
+    d.text((40, 22), "示範證券（虛構） 客戶月對帳單", font=font(36), fill="white")
+    d.text((40, 120), "對帳日期：2026-11-30", font=font(24), fill="#333")
+    d.text((40, 156), "戶名：王＊民（虛構）　帳號：9999-****-0001（虛構）", font=font(24), fill="#333")
+    heads, xs = ["商品名稱", "代碼", "單位數", "參考市值", "幣別"], [40, 520, 680, 860, 1060]
+    y = 220
+    d.rectangle([30, y - 8, 1170, y + 40], fill="#e8eef5")
+    for x, h in zip(xs, heads):
+        d.text((x, y), h, font=font(24), fill="#1f4e79")
+    for row in ROWS:
+        y += 64
+        for x, v in zip(xs, row):
+            d.text((x, y), v, font=font(24), fill="#111")
+        d.line([30, y + 46, 1170, y + 46], fill="#ddd", width=1)
+    # 第 3 筆市值弄糊（示範看不清楚 → null、低信心）
+    box = (850, 220 + 64 * 3 - 6, 1050, 220 + 64 * 3 + 40)
+    img.paste(img.crop(box).filter(ImageFilter.GaussianBlur(5)), box[:2])
+    d.text((40, 640), "本對帳單為虛構示範資料，僅供黑客松展示，非真實文件。", font=font(20), fill="#a00")
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    img.save(OUT, optimize=True)
+    sha = hashlib.sha256(OUT.read_bytes()).hexdigest()
+    if FIXTURE.exists():
+        fx = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        fx["match"]["sha256"] = [sha]
+        FIXTURE.write_text(json.dumps(fx, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(OUT, sha)
+
+
+if __name__ == "__main__":
+    main()

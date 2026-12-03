@@ -21,6 +21,8 @@ def handler(args: dict, ctx: ToolContext) -> dict:
         "goals": c.get("goals", []), "last_meeting_note": c.get("last_meeting_note", ""), "flags": c.get("flags", []),
         "as_of": as_of,
     }
+    if ctx.session is not None and ctx.session.external_holdings:  # F-31 理專確認過的他行部位
+        result["external_holdings"] = ctx.session.external_holdings
     if expired:
         result["stop"] = ("KYC 已於 " + str(kyc["expires_on"]) + " 過期：依規定不能產出建議書。"
                           "請理專先安排客戶重做 KYC 問卷，且不能引導或暗示客戶怎麼作答。")

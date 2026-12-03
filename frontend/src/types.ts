@@ -236,7 +236,7 @@ export type AgentEvent =
   | { type: "thought"; text: string }
   | { type: "tool_call"; call_id: string; tool: string; input: Record<string, unknown>; requires_confirmation: boolean }
   | { type: "tool_result"; call_id: string; tool: string; ok: boolean; summary: string; result: unknown; decision?: string }
-  | { type: "confirmation_required"; action_id: string; call_id: string; tool: string; input: Record<string, unknown>; card: { title: string; fields: CardField[] } }
+  | { type: "confirmation_required"; action_id: string; call_id: string; tool: string; input: Record<string, unknown>; card: { title: string; fields: CardField[]; editable?: CardEditable; notice?: string } }
   | { type: "message"; text: string; citations: Citation[] }
   | { type: "proposal_updated"; proposal_id: string; changed: string[]; proposal: Proposal }
   | { type: "compliance_result"; proposal_id: string; result: ComplianceResult }
@@ -250,8 +250,18 @@ export interface ChatItem {
   citations?: Citation[];
 }
 
+/** F-31 核對卡的可編輯表格（extract_document）：理專改過的值在確認時送回後端 */
+export type EditableRow = Record<string, string | number | null>;
+export interface CardEditable {
+  kind: string;
+  columns: string[];
+  rows: EditableRow[];
+}
+
 export interface PendingCard {
   action_id: string;
   title: string;
   fields: CardField[];
+  editable?: CardEditable;
+  notice?: string;
 }

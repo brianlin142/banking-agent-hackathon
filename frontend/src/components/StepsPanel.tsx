@@ -23,6 +23,7 @@ export const TOOL_LABELS: Record<string, string> = {
   get_proposal: "讀目前建議書",
   transcribe_meeting: "錄音轉逐字稿",
   summarize_meeting: "整理面談重點",
+  extract_document: "判讀他行文件",
 };
 
 // F-35 服務標籤：每個工具用到哪些服務（模型類的看 LLM provider，AWS 類的看 cloud 模式）

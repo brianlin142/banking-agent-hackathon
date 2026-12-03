@@ -2,12 +2,20 @@
 
 ## 現在在做什麼／下一步
 
-- **現在**：財管建議書 P0（F-19～F-27）、P1 F-28、F-29 完成；AWS：F-30、F-32～F-36 完成（`CLOUD_MODE=mock` 預設，還沒連過真 AWS），F-37 情緒已顯示；剩 F-31 看圖。
+- **現在**：財管建議書 P0（F-19～F-27）、P1 F-28、F-29 完成；AWS：F-30～F-36 完成（`CLOUD_MODE=mock` 預設，還沒連過真模型與真 AWS），F-37 情緒已顯示。
 - **下一步**：
-  1. F-31 `extract_document`（對帳單圖片 → 核對卡，確認才寫入）。
-  2. 用真模型與真 AWS 跑一輪（`aws_setup.py`、`aws_check.py`）；寫 demo 腳本。
+  1. 寫 demo 腳本（`docs/submission/`）。
+  2. 用真模型與真 AWS 跑一輪（需要使用者的憑證：`aws_setup.py`、`aws_check.py`；F-31 的 Bedrock 看圖也要實測）。
 
 ## 紀錄（新到舊）
+
+### 2026-12-04 F-31 文件判讀（對帳單圖片 → 核對卡）
+
+- 新工具 `extract_document`（需要確認）：上傳的 png／jpg／pdf 經 LLM 閘道看圖（Bedrock Converse 的 image／document block；anthropic provider 原格式就支援；mock 依 sha256 或檔名回 `statement_wang.json`），抽出文件種類、機構、日期與每筆持有部位（含信心高／低），抽出文字再過 Guardrails INPUT。
+- 核對卡：表格可直接改，模型看不清楚（null）或低信心的數字格標黃；按「確認寫入」才以改過的值寫進這個 session 的 `external_holdings`，取消不寫；之後 `get_client_profile` 會帶出他行部位。
+- 示範對帳單 `data/demo/statement_wang.png`（虛構，`scripts/make_demo_statement.py` 產生，第 3 筆市值故意模糊）；mock 劇本：上傳 → 判讀 → 核對卡 → 確認後列出寫入的部位。
+- 測試 208 passed（新增 T-HN-031 對帳單這一半、T-HN-032 五個；不 import boto3 的子行程測試也跑對帳單）；docker＋headless Chrome 上傳 png、改模糊那格、確認寫入，實測正常。
+- 判斷：他行部位只存在這次 session（不寫回 `data/wealth/`），跟「理專確認過的面談資料」同一層級；美元部位不換匯，台幣合計只加台幣（沒有匯率資料，避免算錯）。
 
 ### 2026-12-04 AWS 前端與 Guardrails 第二層（F-32～F-35）
 

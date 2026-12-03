@@ -196,11 +196,36 @@ def _compose_reply(calls: list[dict], results: dict[str, dict]) -> str:
     return "\n\n".join(parts) or "我查好了，但沒有可以整理的結果。"
 
 
+_META = re.compile(r"檔名：(?P<name>[^；\n]+)；sha256：(?P<sha>[0-9a-f]{64})")
+
+
+def _vision_reply(messages: list[Message]) -> LLMResponse | None:
+    """F-31 mock 看圖：最後一則使用者訊息有 image／document block 時，依 sha256 或檔名找 fixture（kind=statement）。"""
+    if not messages or messages[-1]["role"] != "user" or isinstance(messages[-1]["content"], str):
+        return None
+    blocks = messages[-1]["content"]
+    if not any(b.get("type") in ("image", "document") for b in blocks):
+        return None
+    from ...cloud.config import FIXTURES_DIR
+    from ...cloud.fixtures import find_fixture
+    text = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+    m = _META.search(text)
+    fx = find_fixture(FIXTURES_DIR, "statement", m.group("sha") if m else "", m.group("name").strip() if m else "",
+                      allow_default=True)
+    body = json.dumps(fx["result"] if fx else {"doc_type": None, "institution": None, "date": None, "holdings": []},
+                      ensure_ascii=False)
+    return LLMResponse(content=[{"type": "text", "text": body}], text=body, stop_reason="end_turn",
+                       provider="mock", model="mock-vision-fixture")
+
+
 class MockProvider:
     name = "mock"
     model = "mock-script-v1"
 
     def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
+        vision = _vision_reply(messages) if not tools else None
+        if vision is not None:  # F-31：沒有工具、訊息裡有圖片／PDF → 回對帳單 fixture（離線）
+            return vision
         if any(t.name == "check_compliance" for t in tools):  # 流程 B（F-19、F-27）走財管劇本
             from .mock_wealth import complete as wealth_complete
             return wealth_complete(system, messages, tools)

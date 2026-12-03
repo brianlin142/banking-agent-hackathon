@@ -127,6 +127,8 @@ class WealthScript:
         upload = re.search(r"up_[0-9a-f]{16}", q)
         if upload and any(w in q for w in ("錄音", "面談", "逐字稿", "音檔")):
             return self.meeting(upload.group(0))
+        if upload and any(w in q for w in ("判讀", "對帳單", "文件", "存摺")):
+            return self.document(upload.group(0))
         if "送出" in q:
             return self.submit()
         if any(w in q for w in MC_WORDS):
@@ -304,6 +306,23 @@ class WealthScript:
         if sm.get("kyc_gaps"):
             lines.append("我不會依口述改客戶的風險屬性；建議書仍以現有 KYC 為準。請安排客戶重做 KYC 問卷（不能引導作答）。")
         lines.append("\n完整逐字稿與面談紀錄在右側「面談紀錄」分頁，可以點時間跳到那一段。")
+        return self.reply("\n".join(lines))
+
+    # ---- F-31：文件判讀 ----
+    def document(self, file_id: str) -> LLMResponse:
+        if not self.done("extract_document"):
+            return self.call("extract_document", {"file_id": file_id},
+                             thought="先判讀這份文件，抽出持有部位；核對卡上請理專確認，確認後才寫入。")
+        r = self.last("extract_document")
+        if r.get("status") == "cancelled_by_user":
+            return self.reply("好的，這份文件的判讀結果沒有寫入。需要的話可以重新上傳，或直接告訴我持有部位。")
+        lines = [f"已寫入 {r.get('institution') or '他行'}（{r.get('date') or '日期不明'}）的 {len(r.get('holdings', []))} 筆持有部位"
+                 + ("，以理專修改後的值為準" if r.get("edited") else "") + "："]
+        for h in r.get("holdings", []):
+            mv = h.get("market_value")
+            lines.append(f"- {h.get('name')}：" + (f"{h.get('currency') or 'TWD'} {mv:,.0f}" if mv is not None else "市值未填"))
+        lines.append(f"\n台幣部位合計 NT${r.get('total_market_value_twd', 0):,}。這些是他行資產，只做整體配置參考；"
+                     "要重新產生建議書時我會一起考慮。")
         return self.reply("\n".join(lines))
 
     # ---- F-29：蒙地卡羅 ----
