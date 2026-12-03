@@ -117,3 +117,27 @@ def test_T_HN_033_kyc_from_parameter_and_no_gap_when_consistent(client, tmp_uplo
     assert s["kyc_gaps"] == [] and s["risk_profile_used"] == "積極"
     s2 = tools["summarize_meeting"].handler({"file_id": meta["file_id"]}, ctx)
     assert s2["kyc"]["risk_profile"] is None and s2["kyc_gaps"] == []
+
+
+def test_T_HN_031_agent_meeting_flow(client, no_network):
+    """流程 B 的 Agent：上傳錄音 → transcribe_meeting → summarize_meeting → 回覆重點與 KYC 落差（不改 KYC）。"""
+    import io
+    import wave
+    from conftest import events_of, wealth_session
+    sid = wealth_session(client, "W001")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\0\0" * 8000)
+    up = client.post("/api/uploads", files={"file": ("meeting.wav", buf.getvalue(), "audio/wav")},
+                     data={"session_id": sid}).json()
+    events = events_of(client.post("/api/chat", json={"session_id": sid,
+                                                      "message": f"幫我整理這段面談錄音（檔案 {up['file_id']}）"}))
+    tools = [e["tool"] for e in events if e["type"] == "tool_call"]
+    assert tools == ["transcribe_meeting", "summarize_meeting"]
+    summary = next(e for e in events if e["type"] == "tool_result" and e["tool"] == "summarize_meeting")["result"]
+    assert summary["kyc_gaps"] and summary["risk_profile_changed"] is False
+    text = [e for e in events if e["type"] == "message"][-1]["text"]
+    assert "KYC" in text and "重做" in text

@@ -236,3 +236,28 @@ button.cite:hover { background: #cfe8de; }
   body.print-large .p-client_summary .p-text { font-size: 17pt; line-height: 2; }
   body.print-large .p-client_summary h4 { font-size: 19pt; }
 }
+
+/* F-35 AWS 狀態列與服務標籤 */
+.cloud-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 4px 16px; font-size: 0.8rem; background: #f6f8fa; border-bottom: 1px solid var(--line); }
+.cloud-title { font-weight: 600; color: var(--muted); }
+.cloud-item { display: inline-flex; align-items: center; gap: 4px; }
+.cloud-item small { color: var(--muted); }
+.cloud-mode { margin-left: auto; }
+.light { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9aa5b1; }
+.light-green .light { background: #16a34a; } .light-red .light { background: var(--err); } .light-red { color: var(--err); }
+.svc-tags { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.svc-tag { font-size: 0.7rem; padding: 0 6px; border-radius: 999px; background: #eef2ff; color: #3949ab; }
+.svc-fallback { background: var(--warn-soft); color: var(--warn); }
+@media print { .cloud-bar { display: none !important; } }
+
+/* F-32／F-33 上傳與面談紀錄 */
+.attach { display: inline-flex; align-items: center; justify-content: center; width: 38px; cursor: pointer; font-size: 1.2rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.attach.disabled { opacity: 0.4; cursor: default; }
+.meeting-head { margin-bottom: 8px; }
+.meeting-audio { display: block; width: 100%; margin-top: 6px; }
+.meeting-card { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; margin-bottom: 12px; }
+.meeting-card h4, .meeting h4 { margin: 6px 0; }
+.meeting-points { padding-left: 18px; line-height: 1.8; }
+.seg { padding: 3px 6px; border-radius: 4px; line-height: 1.6; font-size: 0.9rem; }
+.seg-client { background: #f6fbf9; }
+.seg-negative { background: var(--err-soft); }

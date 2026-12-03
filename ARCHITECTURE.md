@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋兩個流程（R 零售示範、B 理專財管建議書）＋工具註冊表＋記憶體中的假銀行／財管資料＋財管計算與合規引擎＋文件知識庫檢索）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-04
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`b6174cb`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`dda06b9`
 
 ## 1. 鳥瞰
 
@@ -177,7 +177,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/llm/providers/bedrock_provider.py` | AWS Bedrock | `BedrockProvider.complete()`：`boto3.client("bedrock-runtime").converse()`＋`toolConfig`；`_to_converse_messages()` 把內部格式轉成 Converse 格式（丟掉 thinking）；`embed()` 用 `invoke_model`（Cohere Embed 一次 96 段、Titan 一次一段；模型 ID 來自 `BEDROCK_EMBED_MODEL_ID`）；憑證過期回清楚的錯誤訊息；狀態：完成，**尚未用真的 Workshop 憑證測過**（模型 ID 待確認） |
 | `backend/app/llm/providers/anthropic_provider.py` | Anthropic API（備用） | `AnthropicProvider.complete()`：`client.beta.messages.create`，adaptive thinking（摘要顯示在步驟面板）、`output_config.effort`、server-side fallback（`fallbacks="default"`）；回傳的 content blocks 原樣存回對話；狀態：完成，**尚未用真金鑰測過** |
 | `backend/app/llm/providers/mock_provider.py` | 離線劇本（鐵律 2） | `MockProvider.complete()`：`_plan()` 依關鍵字決定工具順序——有轉帳動作（`_TRANSFER_ACTION`：轉/匯＋金額、轉給…）：餘額→收款人→轉帳；問規定（`KB_KEYWORDS`）：把問題拆成子問題（`_sub_questions()`），每個子問題呼叫一次 `search_bank_docs`；支出：交易→統計；交易；餘額。一次回一個工具呼叫，全部完成後 `_compose_reply()` 整理回覆；知識庫回覆由 `_kb_reply()` 取第一段的摘要（`_snippet()`）並標 `[段落 id]`，找不到就回 `NOT_FOUND_REPLY`；使用者取消就停；工具清單有 `check_compliance`（流程 B）時改走 `mock_wealth.py`；狀態：**假模型**，完成 |
-| `backend/app/llm/providers/mock_wealth.py` | 流程 B 離線劇本（F-27） | `WealthScript.next()`：「送出」→ `submit_for_review`；「建議書／規劃／面談／健檢／準備／部位」→ 依客戶跑劇本；F-29：「蒙地卡羅／成功機率」→ `get_proposal` → `plan_goal(method=monte_carlo)`；「不想碰海外」→ 用 `DOMESTIC_PLANS`（只投資台灣）重新配置 → 壓力測試 → 重寫 4～6 段 → 檢查（WARN 寫第 7 段再檢查）；「客戶版／面談重點」→ `get_proposal` → 寫 `client_summary`、`talking_points`（KYC 過期就停；教育金目標走林美華的選項劇本；其他：持有 → 健檢 → 試算 → 查文件 ×2 → 篩選 → 配置 → 壓力測試 → 寫 6 段 → 合規檢查 → 有 BLOCK 就改第二版 `WANG_PLAN_2` → 重寫 → 第 7 段說明 WARN → 再檢查）；規定類關鍵字 → `search_bank_docs` 摘錄。段落文字是模板，數字一律從工具結果取（`_dig()`），所以會通過 R-W14；狀態：**假模型**，完成 |
+| `backend/app/llm/providers/mock_wealth.py` | 流程 B 離線劇本（F-27） | `WealthScript.next()`：「送出」→ `submit_for_review`；「建議書／規劃／面談／健檢／準備／部位」→ 依客戶跑劇本；F-29：「蒙地卡羅／成功機率」→ `get_proposal` → `plan_goal(method=monte_carlo)`；「不想碰海外」→ 用 `DOMESTIC_PLANS`（只投資台灣）重新配置 → 壓力測試 → 重寫 4～6 段 → 檢查（WARN 寫第 7 段再檢查）；「客戶版／面談重點」→ `get_proposal` → 寫 `client_summary`、`talking_points`；問題含 `up_…` 檔案 ID 且提到錄音／面談 → `transcribe_meeting` → `summarize_meeting` → 回覆重點與 KYC 落差（不改 KYC）（KYC 過期就停；教育金目標走林美華的選項劇本；其他：持有 → 健檢 → 試算 → 查文件 ×2 → 篩選 → 配置 → 壓力測試 → 寫 6 段 → 合規檢查 → 有 BLOCK 就改第二版 `WANG_PLAN_2` → 重寫 → 第 7 段說明 WARN → 再檢查）；規定類關鍵字 → `search_bank_docs` 摘錄。段落文字是模板，數字一律從工具結果取（`_dig()`），所以會通過 R-W14；狀態：**假模型**，完成 |
 
 ### backend/app/cloud/
 
@@ -222,7 +222,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/tools/build_allocation.py` | 建立配置方案（F-22） | 不需確認；`wealth.allocation.build_allocation()`；方案編號 P1、P2…，最新的設為建議方案；存 `plans`、`plan_inputs`（給合規檢查） |
 | `backend/app/tools/run_stress_test.py` | 壓力測試（F-23） | 不需確認；`wealth.stress.run_stress_test()`；結果併進方案、第 6 段資料 |
 | `backend/app/tools/write_section.py` | 寫建議書段落（F-24） | 不需確認；段落檢查 `check_section()`：Agent 寫的數字要追溯得到（R-W14）、禁用語（R-W13）、引用要是搜過的段落；不過就回錯誤不寫入；`addresses` 記這段說明了哪些 WARN；`apply_text()` 也給 PATCH 用 |
-| `backend/app/tools/check_compliance.py` | 合規檢查（F-25） | 不需確認；`run_check()` → `wealth.compliance.check_compliance()`（純程式）；檢查紀錄只增不改；有 BLOCK 時修改輪數 +1（上限 3 輪）；送 `compliance_result` 事件 |
+| `backend/app/tools/check_compliance.py` | 合規檢查（F-25、F-34 (a)） | 不需確認；`run_check()` → `wealth.compliance.check_compliance()`（純程式）→ `_guardrails_layer()`：建議書文字再過 `get_cloud().guardrails.check(…, "OUTPUT")`，被擋加一筆 `GR-OUTPUT` BLOCK（共用修正迴圈），失敗標 error（看得出來）；結果多 `guardrails`；檢查紀錄只增不改；有 BLOCK 時修改輪數 +1（上限 3 輪）；送 `compliance_result` 事件 |
 | `backend/app/tools/transcribe_meeting.py` | 面談錄音轉逐字稿（F-32） | 不需確認；參數 `file_id`；`get_cloud().transcribe.run()` → 回 `service="Transcribe"`、`mode`、`segments`、`speakers`、`cached`、（aws 失敗時）`fallback`／`error`；逐字稿再過 Guardrails INPUT（`input_guardrail`）；`render_for_model()` 包成 `<transcript>` 並註明是資料不是指令；錯誤轉 `BankError`；`mmss()`；已掛進流程 B |
 | `backend/app/tools/summarize_meeting.py` | 面談重點與 KYC 落差（F-33） | 不需確認；參數 `file_id`、選填 `customer_id`、`kyc_risk_profile`；重點：mock provider 用規則（`rule_points()`，五類各附 `[mm:ss]`），其他 provider 經 `get_gateway().complete()` 要 JSON，失敗退回規則並標 fallback；`identify_roles()` 判斷理專／客戶；`kyc_gaps()` 一律程式判斷（KYC 從 `data/wealth/clients.json` 唯讀，`risk_profile_changed` 永遠 false）；情緒經 `cloud.sentiment`；已掛進流程 B |
 | `backend/app/tools/submit_for_review.py` | 送出主管覆核（F-25） | **需要確認**；`describe_action()` 先跑送出關卡 `Proposal.submit_problems()`（最新檢查沒有 BLOCK、每個 WARN 有說明、檢查後沒再改、檢查的是建議方案），不過就回錯誤不跳卡；確認後狀態改 `pending_review` 並鎖定、寫稽核紀錄 |
@@ -292,8 +292,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_wealth_review.py` | T-HN-029 | 覆核清單；退回沒意見回 400、退回後解鎖且意見進 Agent 提示詞；核准後「已核准」、稽核紀錄（記憶體與檔案）有 submit→approve、不能再覆核；`audit.py` 只有 4 個函式、沒有修改刪除 |
 | `backend/tests/cloud_helpers.py` | AWS 測試共用 | `StubbedClients`（botocore Stubber 假 client，假憑證、不連網）、`streaming()`、`aws_cloud()`／`mock_cloud()`（指到 tmp 快取）、`USAGE` |
 | `backend/tests/test_cloud_gateway.py` | T-HN-030、038 | boto3 只在允許位置、cloud 沒有模型呼叫、mock 不載入 boto3；憑證過期：有 fixture 標「示範結果（AWS 呼叫失敗）」＋原因、沒有就丟錯（工具回 BankError）、狀態 API 該服務紅燈 |
-| `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變 |
-| `backend/tests/test_cloud_guardrails.py` | T-HN-034 | mock 結果對照 `guardrails_demo.json`；禁止用語只讀 `policy.json`；假身分證遮蔽；乾淨文字通過；Stubber：`GUARDRAIL_INTERVENED` 回原因；policy 符合 AWS 長度與格式限制 |
+| `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
+| `backend/tests/test_cloud_guardrails.py` | T-HN-034 | 合規檢查第二層：王建民建議書 GR-OUTPUT 通過、PATCH「穩賺不賠」→ R-W13＋GR-OUTPUT 都 BLOCK；mock 結果對照 `guardrails_demo.json`；禁止用語只讀 `policy.json`；假身分證遮蔽；乾淨文字通過；Stubber：`GUARDRAIL_INTERVENED` 回原因；policy 符合 AWS 長度與格式限制 |
 | `backend/tests/test_cloud_scripts.py` | T-HN-035、036 | Stubber 跑 `aws_setup.py`：`PutPublicAccessBlock` 四項 true、加密、生命週期 1 天、可重複執行、程式沒有公開 ACL；`aws_check.py` 給假憑證：輸出不含憑證值、各狀態正確 |
 | `backend/tests/test_cloud_uploads.py` | T-HN-037 | 副檔名白名單、大小與長度上限、只存在暫存資料夾、重置後刪除；Stubber：Transcribe 轉完（或失敗）都 `DeleteObject`、第二次用快取 |
 | `backend/tests/test_wealth_e2e.py` | T-HN-023～026、028 | 斷網 mock：送出關卡（沒檢查／有 BLOCK／WARN 沒說明都擋；確認前狀態不變）；王建民 BLOCK → 修正 → 確認卡；陳怡君 KYC 過期不配置；林美華不推 RR3 以上；PATCH 加「保證獲利」→ BLOCK、改回 → 通過 |
@@ -377,7 +377,7 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `frontend/src/` | 前端原始碼 | |
 | `frontend/src/main.tsx` | React 掛載點 | |
-| `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、workflows、workflowId（預設流程 B）、wealthClients、proposal、sideTab（步驟／建議書／合規檢查）、notice、role（理專／主管；主管時顯示 `ReviewPanel`，切回理專重抓建議書）、customers、customerId、detail、sessionId、items（對話，助理訊息帶 citations）、turns（步驟）、pending（確認卡）、busy、citation（打開中的出處）、tab（對話／知識庫）、kbDoc；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`、`switchWorkflow()`、`reset()`；`proposal_updated` 事件更新建議書；流程 B 版面：客戶清單｜對話｜右側分頁；每輪結束重抓帳戶餘額（流程 R） |
+| `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、workflows、workflowId（預設流程 B）、wealthClients、proposal、sideTab（步驟／建議書／面談紀錄／合規檢查）、notice、role（理專／主管；主管時顯示 `ReviewPanel`，切回理專重抓建議書）、customers、customerId、detail、sessionId、items（對話，助理訊息帶 citations）、turns（步驟）、pending（確認卡）、busy、citation（打開中的出處）、tab（對話／知識庫）、kbDoc；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`、`switchWorkflow()`、`reset()`、`upload()`（`POST /api/uploads` → 音檔送「幫我整理這段面談錄音（檔案 up_…）」、圖片／PDF 送判讀請求）；cloud（狀態列，每輪結束重抓）、meeting（逐字稿與面談紀錄，從 `tool_result` 取得）；`proposal_updated` 事件更新建議書；流程 B 版面：客戶清單｜對話｜右側分頁；每輪結束重抓帳戶餘額（流程 R） |
 | `frontend/src/api.ts` | API 呼叫 | `api.health/customers/customer/createSession(id, workflow_id)/reset/workflows/wealthClients/patchSection`；`streamEvents(url, body, onEvent)` 逐行讀 NDJSON |
 | `frontend/src/types.ts` | 型別 | `AgentEvent`（對應 loop.py 的事件）、`ChatItem`、`PendingCard`、`KBPassage`、`Citation`、`Workflow`、`WealthClient`、`Proposal`、`ComplianceResult` 等 |
 | `frontend/src/styles.css` | 樣式 | 左右兩欄、窄螢幕改上下；出處標籤 `.cite`／`.cite-invalid`、抽屜 `.drawer`（蓋在步驟面板上）；理專工作台三欄 `.layout-wealth`、主管覆核三欄 `.review-layout`、客戶清單、合規規則 `.rule-*`、建議書段落 `.p-*`、列印樣式（A4、`@page` 頁碼） |
@@ -389,14 +389,16 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `frontend/src/components/` | 元件 | |
-| `frontend/src/components/ChatPanel.tsx` | 左側對話區（F-05） | 對話泡泡（助理訊息用 `CitedText`）、確認卡、範例問題按鈕（個人／企業不同；流程 B 由 `samples` 傳入）、輸入框（`placeholder` 可換） |
+| `frontend/src/components/ChatPanel.tsx` | 左側對話區（F-05） | 對話泡泡（助理訊息用 `CitedText`）、確認卡、範例問題按鈕（個人／企業不同；流程 B 由 `samples` 傳入）、輸入框（`placeholder` 可換）；`onUpload` 時顯示 📎 上傳（音檔、圖片、PDF，標「請勿上傳真實個資」） |
 | `frontend/src/components/CitedText.tsx` | 出處標籤（F-13） | 把回覆裡方括號內的 `KB-POL-02-03` 格式 ID 換成標籤：有效的可點、無效的灰色「出處無效」 |
 | `frontend/src/components/CitationDrawer.tsx` | 出處抽屜（F-13） | 右側蓋在步驟面板上：文件名、doc_id、版本、生效日、章節、標亮的段落原文（用 `Markdown`）；「看整份文件 →」切到知識庫分頁並標亮該段 |
 | `frontend/src/components/KnowledgePanel.tsx` | 知識庫分頁（F-17） | 左：文件清單（分類、對象、版本、生效日）；右：全文（`Markdown`）與段落 id 標籤；`highlight` 標亮從出處跳過來的段落 |
 | `frontend/src/components/Markdown.tsx` | 小型 markdown 顯示 | 標題、表格、條列、引用、段落；不解析 HTML |
-| `frontend/src/components/StepsPanel.tsx` | 右側 Agent 步驟面板（F-05） | `StepsPanel`、`TOOL_LABELS`（工具中文名，含流程 B 與面談工具）；每個工具呼叫顯示參數（`search_bank_docs` 只顯示查詢字串）與結果摘要（知識庫列命中段落 id）；自動捲到底 |
+| `frontend/src/components/StepsPanel.tsx` | 右側 Agent 步驟面板（F-05） | `StepsPanel`、`TOOL_LABELS`（工具中文名，含流程 B 與面談工具）、`ServiceTags`（F-35：每步的服務標籤，例如 `Transcribe・示範`、`規則檢查`、`Guardrails`；AWS 失敗備援標黃）；每個工具呼叫顯示參數（`search_bank_docs` 只顯示查詢字串）與結果摘要（知識庫列命中段落 id）；自動捲到底 |
 | `frontend/src/components/ConfirmCard.tsx` | 確認卡（F-06） | 欄位表＋「取消」「確認執行」 |
 | `frontend/src/components/CustomerBar.tsx` | 上方列（F-08） | 流程下拉；流程 R：示範客戶下拉、帳戶餘額；流程 B：身分下拉（理專／主管，F-28）；目前 LLM、重置 Demo |
+| `frontend/src/components/CloudStatusBar.tsx` | AWS 狀態列（F-35） | 模型＋S3／Transcribe／Guardrails／Comprehend 各一個燈（綠＝AWS、灰＝示範、紅＝錯誤）、模式說明、「重新檢查」（`POST /api/cloud/status/refresh`）；只在流程 B 顯示 |
+| `frontend/src/components/MeetingPanel.tsx` | 面談紀錄分頁（F-32、F-33、F-37） | 錄音播放；面談紀錄卡（服務標籤、KYC 落差提示、重點附時間、客戶負面情緒段落）；逐字稿（講者是理專／客戶、點時間跳播）；Guardrails INPUT 注入警示、AWS 失敗的 fallback 標示 |
 | `frontend/src/components/WealthClientList.tsx` | 理專客戶清單（F-26） | W001～W010：風險屬性、年齡、高齡標記、KYC 狀態（有效／快到期／過期） |
 | `frontend/src/components/ProposalPanel.tsx` | 建議書分頁（F-26） | 狀態、各段文字（`CitedText`）與資料表、段落檢查問題；可寫段落可編輯 → `PATCH` → 顯示重檢結果（`readOnly` 時不能改）；送出／退回／核准提示（`ReviewNote`）；「列印客戶版」（`printClientVersion()`：body 加 `print-client`，高齡加 `print-large`，只印客戶版摘要）；「匯出 PDF／列印」：`printPageStyle()` 動態產生 `@page` 頁首（客戶、文件編號、狀態）與頁尾（警語）＋頁碼 |
 | `frontend/src/components/ReviewPanel.tsx` | 主管覆核（F-28） | 左：待覆核清單（`/api/review/queue`）；中：建議書唯讀（`ProposalPanel readOnly`）；右：核准／退回（退回必填意見）、合規檢查、稽核紀錄 |

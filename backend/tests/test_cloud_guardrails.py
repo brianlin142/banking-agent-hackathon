@@ -101,3 +101,19 @@ def test_T_HN_034_policy_fits_aws_limits():
     prompt = [f for f in req["contentPolicyConfig"]["filtersConfig"] if f["type"] == "PROMPT_ATTACK"][0]
     assert prompt["outputStrength"] == "NONE"
     assert any(r["pattern"] == r"[A-Z][12]\d{8}" for r in req["sensitiveInformationPolicyConfig"]["regexesConfig"])
+
+
+def test_T_HN_034_guardrails_second_layer_in_compliance(client, no_network):
+    """F-34 (a)：建議書合規檢查在規則之後再過 Guardrails（OUTPUT）；被擋算 BLOCK，乾淨時通過。"""
+    from app.main import sessions
+    from test_wealth_e2e import wang_draft
+    sid, _ = wang_draft(client)
+    p = sessions.get(sid).proposal
+    latest = p.compliance_history[-1]
+    gr = next(r for r in latest["results"] if r["rule_id"] == "GR-OUTPUT")
+    assert gr["status"] == "pass" and latest["guardrails"]["mode"] == "mock"
+    url = f"/api/proposals/{p.proposal_id}/sections/s9_followup"
+    bad = client.patch(url, json={"text": "這個方案穩賺不賠，請放心。"}).json()["compliance"]
+    assert {"R-W13", "GR-OUTPUT"} <= set(bad["blocks"])
+    good = client.patch(url, json={"text": "建議每半年檢視一次配置。"}).json()["compliance"]
+    assert good["block_count"] == 0

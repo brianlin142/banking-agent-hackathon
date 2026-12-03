@@ -26,6 +26,55 @@ export interface Health {
   as_of: string;
 }
 
+/** 上傳結果（POST /api/uploads） */
+export interface UploadInfo {
+  file_id: string;
+  filename: string;
+  kind: "image" | "pdf" | "audio";
+  size: number;
+  url: string;
+  duration_seconds: number | null;
+  notice: string;
+}
+
+export interface TranscriptSegment {
+  speaker: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** 面談紀錄（F-32、F-33、F-37）：transcribe_meeting＋summarize_meeting 的結果 */
+export interface MeetingState {
+  upload?: UploadInfo;
+  transcript?: { service: string; mode: string; segments: TranscriptSegment[]; source?: string; fallback?: string; error?: string;
+    input_guardrail?: { action: string; findings: { type: string; text: string; reason?: string }[] } };
+  summary?: { service: string; mode: string; speaker_roles: Record<string, string>; summary?: string;
+    points: { category: string; text: string; time: string }[];
+    kyc_gaps: { kyc_profile: string; stated: string; evidence: string; message: string; action?: string }[];
+    sentiment?: { service: string; mode?: string; negative?: { time: string; text: string }[]; error?: string } };
+}
+
+/** AWS 服務狀態（F-35，GET /api/cloud/status） */
+export interface CloudService {
+  service: string;
+  label: string;
+  mode: "aws" | "mock";
+  state: string;
+  state_label: string;
+  light: "green" | "gray" | "red";
+  message: string;
+  updated_at: string;
+}
+
+export interface CloudStatus {
+  mode: "aws" | "mock";
+  region: string;
+  disabled: string[];
+  checked_at: string | null;
+  services: CloudService[];
+}
+
 export interface CardField {
   label: string;
   value: string;

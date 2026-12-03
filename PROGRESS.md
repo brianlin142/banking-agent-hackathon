@@ -2,13 +2,19 @@
 
 ## 現在在做什麼／下一步
 
-- **現在**：財管建議書 P0（F-19～F-27）、P1 F-28（主管覆核、匯出 PDF）、F-29（蒙地卡羅、對話式改方案、客戶版摘要）完成；W4 AWS cloud 後端已合併（`CLOUD_MODE=mock` 預設，還沒連過真 AWS）。
+- **現在**：財管建議書 P0（F-19～F-27）、P1 F-28、F-29 完成；AWS：F-30、F-32～F-36 完成（`CLOUD_MODE=mock` 預設，還沒連過真 AWS），F-37 情緒已顯示；剩 F-31 看圖。
 - **下一步**：
-  1. AWS 前端：F-35 狀態列、上傳面談錄音 → 逐字稿 → 面談重點與 KYC 落差卡片；mock 劇本接上面談工具。
-  2. F-31 `extract_document`（對帳單圖片 → 核對卡）、Guardrails 接進合規檢查（F-34 (a)）。
-  3. 用真模型與真 AWS 跑一輪；寫 demo 腳本。
+  1. F-31 `extract_document`（對帳單圖片 → 核對卡，確認才寫入）。
+  2. 用真模型與真 AWS 跑一輪（`aws_setup.py`、`aws_check.py`）；寫 demo 腳本。
 
 ## 紀錄（新到舊）
+
+### 2026-12-04 AWS 前端與 Guardrails 第二層（F-32～F-35）
+
+- F-34 (a)：合規檢查在規則之後，建議書文字再過 Guardrails（OUTPUT）；被擋算 BLOCK（`GR-OUTPUT`），跟規則共用「退回 → 修正 → 重檢」；AWS 失敗時標 error，不默默通過。
+- F-35：頂端服務狀態列（模型＋4 個 AWS 服務的燈、重新檢查）；步驟面板每步標服務（`Transcribe・示範`、`規則檢查`、`Guardrails`…）。
+- F-32／F-33：對話框 📎 上傳；音檔 → Agent 呼叫 `transcribe_meeting` → `summarize_meeting`；右側「面談紀錄」分頁：播放、重點附時間（點了跳播）、KYC 落差提示、客戶負面情緒段落、逐字稿。mock 劇本接上（王建民：「想衝高一點報酬」→ 提醒重做 KYC，不改 KYC）。
+- 測試 202 passed（新增 T-HN-031 Agent 端到端、T-HN-034 合規第二層）；docker＋headless Chrome 上傳 wav 實測正常。
 
 ### 2026-12-04 合併 W4（AWS 後端）＋F-29
 

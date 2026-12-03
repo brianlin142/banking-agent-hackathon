@@ -18,9 +18,10 @@ interface Props {
   onOpenCitation: (c: Citation) => void;
   samples?: string[];
   placeholder?: string;
+  onUpload?: (file: File) => void;
 }
 
-export function ChatPanel({ items, pending, busy, isBusiness, onSend, onDecide, onOpenCitation, samples, placeholder }: Props) {
+export function ChatPanel({ items, pending, busy, isBusiness, onSend, onDecide, onOpenCitation, samples, placeholder, onUpload }: Props) {
   const [text, setText] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -62,6 +63,13 @@ export function ChatPanel({ items, pending, busy, isBusiness, onSend, onDecide, 
           send(text);
         }}
       >
+        {onUpload && (
+          <label className={`attach${busy ? " disabled" : ""}`} title="上傳面談錄音（mp3／m4a／wav）或對帳單（png／jpg／pdf）。請勿上傳真實個資">
+            📎
+            <input type="file" accept=".mp3,.m4a,.wav,.png,.jpg,.jpeg,.pdf" disabled={busy} hidden
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = ""; }} />
+          </label>
+        )}
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder ?? "輸入你想辦的事…"} disabled={busy} />
         <button type="submit" disabled={busy || !text.trim()}>
           送出

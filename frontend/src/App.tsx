@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, streamEvents } from "./api";
 import { ChatPanel } from "./components/ChatPanel";
 import { CitationDrawer } from "./components/CitationDrawer";
+import { CloudStatusBar } from "./components/CloudStatusBar";
 import { CompliancePanel } from "./components/CompliancePanel";
 import { CustomerBar } from "./components/CustomerBar";
 import { KnowledgePanel } from "./components/KnowledgePanel";
+import { MeetingPanel } from "./components/MeetingPanel";
 import { ProposalPanel } from "./components/ProposalPanel";
 import { ReviewPanel } from "./components/ReviewPanel";
 import { StepsPanel, type Turn } from "./components/StepsPanel";
@@ -13,9 +15,11 @@ import type {
   AgentEvent,
   ChatItem,
   Citation,
+  CloudStatus,
   CustomerDetail,
   CustomerSummary,
   Health,
+  MeetingState,
   PendingCard,
   Proposal,
   WealthClient,
@@ -25,7 +29,7 @@ import type {
 const DEFAULT_CUSTOMER = "P001";
 const DEFAULT_CLIENT = "W001";
 type WorkflowId = "retail_demo" | "wealth_proposal";
-type SideTab = "steps" | "proposal" | "compliance";
+type SideTab = "steps" | "proposal" | "compliance" | "meeting";
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -47,6 +51,8 @@ export default function App() {
   const [sideTab, setSideTab] = useState<SideTab>("steps");
   const [notice, setNotice] = useState("");
   const [role, setRole] = useState<"advisor" | "supervisor">("advisor");
+  const [cloud, setCloud] = useState<CloudStatus | null>(null);
+  const [meeting, setMeeting] = useState<MeetingState>({});
   const nextId = useRef(1);
   const wealth = workflowId === "wealth_proposal";
 
@@ -64,6 +70,7 @@ export default function App() {
       setPending([]);
       setCitation(null);
       setProposal(null);
+      setMeeting({});
       setNotice("");
       setSideTab("steps");
       refreshDetail(id, wf);
@@ -74,6 +81,7 @@ export default function App() {
   useEffect(() => {
     api.health().then(setHealth).catch(() => setHealth(null));
     api.workflows().then(setWorkflows).catch(() => setWorkflows([]));
+    api.cloudStatus().then(setCloud).catch(() => setCloud(null));
     api.customers().then(setCustomers);
     api.wealthClients().then(setWealthClients).catch(() => setWealthClients([]));
     startSession(DEFAULT_CLIENT, "wealth_proposal").catch(() => {
@@ -92,6 +100,12 @@ export default function App() {
       return;
     }
     setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, events: [...t.events, e] } : t)));
+    if (e.type === "tool_result" && e.ok && e.tool === "transcribe_meeting")
+      setMeeting((m) => ({ ...m, transcript: e.result as MeetingState["transcript"] }));
+    if (e.type === "tool_result" && e.ok && e.tool === "summarize_meeting") {
+      setMeeting((m) => ({ ...m, summary: e.result as MeetingState["summary"] }));
+      setSideTab("meeting");
+    }
     if (e.type === "message") push("assistant", e.text, e.citations);
     if (e.type === "error") push("error", e.message);
     if (e.type === "confirmation_required")
@@ -107,6 +121,7 @@ export default function App() {
     } finally {
       setBusy(false);
       refreshDetail(customerId, workflowId);
+      api.cloudStatus().then(setCloud).catch(() => undefined);
     }
   };
 
@@ -123,6 +138,21 @@ export default function App() {
     push("user", approve ? "（按下確認）" : "（按下取消）");
     const turnId = turns.length ? turns[turns.length - 1].id : nextId.current++;
     run(turnId, `/api/actions/${actionId}`, { session_id: sessionId, approve });
+  };
+
+  // 上傳（F-31／F-32）：音檔 → 請 Agent 轉逐字稿並整理；圖片／PDF → 請 Agent 判讀（F-31）
+  const upload = async (file: File) => {
+    try {
+      const info = await api.upload(file, sessionId);
+      if (info.kind === "audio") {
+        setMeeting({ upload: info });
+        send(`幫我整理這段面談錄音（檔案 ${info.file_id}）`);
+      } else {
+        send(`幫我判讀這份文件（檔案 ${info.file_id}，${info.filename}）`);
+      }
+    } catch (err) {
+      push("error", `上傳失敗：${(err as Error).message}`);
+    }
   };
 
   const switchCustomer = (id: string) => {
@@ -177,6 +207,10 @@ export default function App() {
         role={role}
         onRole={switchRole}
       />
+      {wealth && (
+        <CloudStatusBar status={cloud} health={health} busy={busy}
+          onRefresh={() => api.cloudRefresh().then(setCloud).catch(() => undefined)} />
+      )}
       <nav className="tabs">
         <button className={tab === "chat" ? "active" : ""} onClick={() => setTab("chat")}>
           {wealth ? "工作台" : "對話"}
@@ -214,6 +248,7 @@ export default function App() {
           onOpenCitation={setCitation}
           samples={wealth ? [...(wf?.samples ?? []), "送出覆核"] : undefined}
           placeholder={wealth ? "例如：幫我準備這位客戶下週面談的建議書" : undefined}
+          onUpload={wealth ? upload : undefined}
         />
         <div className="side">
           {wealth && (
@@ -224,6 +259,10 @@ export default function App() {
               <button className={sideTab === "proposal" ? "active" : ""} onClick={() => setSideTab("proposal")}>
                 建議書{proposal ? `（${proposal.status_label}）` : ""}
               </button>
+              <button className={sideTab === "meeting" ? "active" : ""} onClick={() => setSideTab("meeting")}>
+                面談紀錄
+                {meeting.summary?.kyc_gaps.length ? <span className="dot dot-warn" /> : null}
+              </button>
               <button className={sideTab === "compliance" ? "active" : ""} onClick={() => setSideTab("compliance")}>
                 合規檢查
                 {latest && (
@@ -233,11 +272,18 @@ export default function App() {
             </nav>
           )}
           {notice && wealth && <div className="notice" onClick={() => setNotice("")}>{notice}</div>}
-          {(!wealth || sideTab === "steps") && <StepsPanel turns={turns} />}
+          {(!wealth || sideTab === "steps") && (
+            <StepsPanel turns={turns} demo={{ llm: health?.llm_provider ?? "mock", cloud: cloud?.mode ?? "mock" }} />
+          )}
           {wealth && sideTab === "proposal" && (
             <div className="side-scroll">
               <ProposalPanel proposal={proposal} onOpenCitation={setCitation}
                 onChanged={(p, msg) => { setProposal(p); setNotice(msg); }} />
+            </div>
+          )}
+          {wealth && sideTab === "meeting" && (
+            <div className="side-scroll">
+              <MeetingPanel meeting={meeting} />
             </div>
           )}
           {wealth && sideTab === "compliance" && (

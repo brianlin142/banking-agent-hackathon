@@ -124,6 +124,9 @@ class WealthScript:
         if self.last_call_failed() and not self.calls[-1]["name"] == "write_section":
             err = _load(self.results[self.calls[-1]["id"]]).get("error", "未知錯誤")
             return self.reply(f"這一步沒有成功：{err}。請理專確認後再試一次。")
+        upload = re.search(r"up_[0-9a-f]{16}", q)
+        if upload and any(w in q for w in ("錄音", "面談", "逐字稿", "音檔")):
+            return self.meeting(upload.group(0))
         if "送出" in q:
             return self.submit()
         if any(w in q for w in MC_WORDS):
@@ -284,6 +287,24 @@ class WealthScript:
         if s7_after:
             return self.call("check_compliance", {}, thought="WARN 都寫了說明，再跑一次合規檢查。")
         return self.final(profile)
+
+    # ---- F-32／F-33：面談錄音 → 逐字稿 → 重點與 KYC 落差 ----
+    def meeting(self, file_id: str) -> LLMResponse:
+        if not self.done("transcribe_meeting"):
+            return self.call("transcribe_meeting", {"file_id": file_id}, thought="先把面談錄音轉成逐字稿（Transcribe）。")
+        if not self.done("summarize_meeting"):
+            return self.call("summarize_meeting", {"file_id": file_id, "customer_id": self.customer_id},
+                             thought="整理面談重點，並跟客戶的 KYC 比對有沒有落差。")
+        sm = self.last("summarize_meeting")
+        lines = ["面談錄音整理好了（逐字稿由 Transcribe 轉出，重點已附逐字稿時間）。重點："]
+        for pt in sm.get("points", [])[:6]:
+            lines.append(f"- {pt.get('category', '')}：{pt.get('text', '')} {pt.get('time', '')}")
+        for gap in sm.get("kyc_gaps", []):
+            lines.append(f"\n⚠ KYC 落差：{gap.get('message', '')}")
+        if sm.get("kyc_gaps"):
+            lines.append("我不會依口述改客戶的風險屬性；建議書仍以現有 KYC 為準。請安排客戶重做 KYC 問卷（不能引導作答）。")
+        lines.append("\n完整逐字稿與面談紀錄在右側「面談紀錄」分頁，可以點時間跳到那一段。")
+        return self.reply("\n".join(lines))
 
     # ---- F-29：蒙地卡羅 ----
     def monte_carlo(self) -> LLMResponse:

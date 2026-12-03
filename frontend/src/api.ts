@@ -1,5 +1,6 @@
 import type {
   AgentEvent,
+  CloudStatus,
   CustomerDetail,
   CustomerSummary,
   Health,
@@ -8,6 +9,7 @@ import type {
   AuditEntry,
   Proposal,
   ReviewRow,
+  UploadInfo,
   ComplianceResult,
   WealthClient,
   Workflow,
@@ -50,6 +52,14 @@ export const api = {
       body: JSON.stringify({ decision, comment }),
     }).then((r) => json<{ proposal: Proposal; audit: AuditEntry[] }>(r)),
   audit: (proposalId: string) => fetch(`/api/proposals/${encodeURIComponent(proposalId)}/audit`).then((r) => json<AuditEntry[]>(r)),
+  cloudStatus: () => fetch("/api/cloud/status").then((r) => json<CloudStatus>(r)),
+  cloudRefresh: () => fetch("/api/cloud/status/refresh", { method: "POST" }).then((r) => json<CloudStatus>(r)),
+  upload: (file: File, sessionId: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("session_id", sessionId);
+    return fetch("/api/uploads", { method: "POST", body: form }).then((r) => json<UploadInfo>(r));
+  },
   kbDocs: () => fetch("/api/kb/docs").then((r) => json<KBDocSummary[]>(r)),
   kbDoc: (docId: string) => fetch(`/api/kb/docs/${encodeURIComponent(docId)}`).then((r) => json<KBDocDetail>(r)),
   reset: () => fetch("/api/reset", { method: "POST" }).then((r) => json<{ status: string }>(r)),

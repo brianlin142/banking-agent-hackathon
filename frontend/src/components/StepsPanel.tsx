@@ -25,13 +25,57 @@ export const TOOL_LABELS: Record<string, string> = {
   summarize_meeting: "整理面談重點",
 };
 
+// F-35 服務標籤：每個工具用到哪些服務（模型類的看 LLM provider，AWS 類的看 cloud 模式）
+const TOOL_SERVICES: Record<string, string[]> = {
+  search_bank_docs: ["資料檢索"],
+  check_compliance: ["規則檢查", "Guardrails"],
+  write_section: ["規則檢查"],
+  transcribe_meeting: ["Transcribe", "Guardrails"],
+  summarize_meeting: ["Bedrock · Claude", "Comprehend"],
+  extract_document: ["Bedrock · 看圖", "Guardrails"],
+};
+const AWS_SERVICES = new Set(["Transcribe", "Guardrails", "Comprehend", "S3"]);
+const MODEL_SERVICES = new Set(["Bedrock · Claude", "Bedrock · 看圖"]);
+
+export interface Demo {
+  llm: string;      // bedrock／anthropic／mock
+  cloud: string;    // aws／mock
+}
+
+function ServiceTags({ tool, demo, result }: { tool: string; demo: Demo; result?: Record<string, unknown> | null }) {
+  const services = TOOL_SERVICES[tool];
+  if (!services) return null;
+  return (
+    <span className="svc-tags">
+      {services.map((s) => {
+        let label = s;
+        let isDemo = false;
+        if (MODEL_SERVICES.has(s)) {
+          if (demo.llm === "anthropic") label = s === "Bedrock · 看圖" ? "Claude 看圖" : "Claude（Anthropic API）";
+          isDemo = demo.llm === "mock";
+        } else if (AWS_SERVICES.has(s)) {
+          const mode = (result?.mode as string | undefined) ?? demo.cloud;
+          isDemo = mode !== "aws";
+        }
+        const fallback = typeof result?.fallback === "string";
+        return (
+          <span key={s} className={`svc-tag${fallback && AWS_SERVICES.has(s) ? " svc-fallback" : ""}`}>
+            {label}
+            {isDemo ? "・示範" : ""}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 export interface Turn {
   id: number;
   question: string;
   events: AgentEvent[];
 }
 
-function Step({ event, results }: { event: AgentEvent; results: Map<string, Extract<AgentEvent, { type: "tool_result" }>> }) {
+function Step({ event, results, demo }: { event: AgentEvent; results: Map<string, Extract<AgentEvent, { type: "tool_result" }>>; demo: Demo }) {
   switch (event.type) {
     case "turn_start":
       return <div className="step step-meta">模型：{event.provider} / {event.model}</div>;
@@ -48,6 +92,7 @@ function Step({ event, results }: { event: AgentEvent; results: Map<string, Extr
         <div className={`step step-tool ${result ? (result.ok ? "ok" : "fail") : "running"}`}>
           <span className="badge">呼叫工具</span>
           <strong>{TOOL_LABELS[event.tool] ?? event.tool}</strong> <code>{event.tool}</code>
+          <ServiceTags tool={event.tool} demo={demo} result={(result?.result as Record<string, unknown> | undefined) ?? null} />
           {event.requires_confirmation && <span className="badge badge-warn">需確認</span>}
           {event.tool === "search_bank_docs" ? (
             <div className="step-query">查詢：「{String(event.input.query ?? "")}」</div>
@@ -85,7 +130,7 @@ function Step({ event, results }: { event: AgentEvent; results: Map<string, Extr
   }
 }
 
-export function StepsPanel({ turns }: { turns: Turn[] }) {
+export function StepsPanel({ turns, demo = { llm: "mock", cloud: "mock" } }: { turns: Turn[]; demo?: Demo }) {
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -101,7 +146,7 @@ export function StepsPanel({ turns }: { turns: Turn[] }) {
           <section key={turn.id} className="turn">
             <div className="turn-q">「{turn.question}」</div>
             {turn.events.map((e, i) => (
-              <Step key={i} event={e} results={results} />
+              <Step key={i} event={e} results={results} demo={demo} />
             ))}
           </section>
         );
