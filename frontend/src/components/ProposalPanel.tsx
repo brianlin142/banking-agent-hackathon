@@ -33,7 +33,7 @@ function SectionView({ s, proposal, onOpenCitation, onChanged, readOnly }: {
   };
   const hasData = s.data && Object.keys(s.data).length > 0 && !["s1_profile"].includes(s.section_id);
   return (
-    <section className={`p-section${s.check?.problems?.length ? " p-section-problem" : ""}`}>
+    <section className={`p-section p-${s.section_id}${s.check?.problems?.length ? " p-section-problem" : ""}`}>
       <h4>
         {s.title}
         {s.updated_by === "advisor" && <span className="tag tag-ok">理專修改</span>}
@@ -88,6 +88,19 @@ function printPageStyle(p: Proposal): string {
     @bottom-left { content: ${cssText(foot)}; font-size: 8pt; color: #666; } }`;
 }
 
+// 客戶版：只印「客戶版摘要」那一段；高齡客戶用大字級（F-29）
+function printClientVersion(p: Proposal) {
+  const profile = p.sections.find((s) => s.section_id === "s1_profile")?.data ?? {};
+  const classes = ["print-client", ...(profile.is_elderly ? ["print-large"] : [])];
+  document.body.classList.add(...classes);
+  const cleanup = () => {
+    document.body.classList.remove(...classes);
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  window.print();
+}
+
 function ReviewNote({ proposal }: { proposal: Proposal }) {
   const r = proposal.review;
   if (proposal.status === "returned")
@@ -128,6 +141,9 @@ export function ProposalPanel({ proposal, onOpenCitation, onChanged, readOnly }:
           </span>
         )}
         <button className="btn-secondary" onClick={() => window.print()}>匯出 PDF／列印</button>
+        {proposal.sections.some((s) => s.section_id === "client_summary" && s.text) && (
+          <button className="btn-secondary" onClick={() => printClientVersion(proposal)}>列印客戶版</button>
+        )}
       </div>
       <ReviewNote proposal={proposal} />
       {proposal.sections.map((s) => (

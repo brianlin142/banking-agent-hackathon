@@ -33,12 +33,14 @@ def handler(args: dict, ctx: ToolContext) -> dict:
     p.plan_inputs[plan_id] = {"plan_id": plan_id, "items": items, "sells": sells,
                               "funding_sources": args.get("funding_sources", []),
                               "remaining_deposits_twd": keep_cash}
-    result.update({"items": items, "sells": sells, "remaining_deposits_twd": keep_cash, "total_amount": total})
+    # 顯示用沿用引擎的 items／sells（含名稱、RR、費用）；合規檢查用上面的 plan_inputs
+    result.update({"items": result.get("items") or items, "sells": result.get("sells", sells),
+                   "remaining_deposits_twd": keep_cash, "total_amount": total})
     p.plans[plan_id] = result
     p.recommended_plan_id = plan_id
     p.edits_since_check = True
     plans_view = {"plans": list(p.plans.values()), "recommended_plan_id": plan_id}
-    products = [store.product(i["product_id"]) for i in items]
+    products = [store.product(i["product_id"]) for i in items if i["product_id"] != "deposit"]
     return wb.record(ctx, "build_allocation", result,
                      section_data={"s4_plans": plans_view, "s5_products": {"plan_id": plan_id, "products": products}})
 

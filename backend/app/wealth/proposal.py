@@ -23,6 +23,8 @@ SECTIONS = (
     ("s8_disclosure", "8. 風險揭露與警語", False),
     ("s9_followup", "9. 後續追蹤", True),
     ("appendix", "附錄：資料來源與計算方法", False),
+    ("client_summary", "客戶版摘要（白話一頁）", True),
+    ("talking_points", "理專面談重點", True),
 )
 WRITABLE = tuple(sid for sid, _, writable in SECTIONS if writable)
 AI_DISCLAIMER = "本建議書由 AI 輔助產生，經理財專員審閱"
@@ -103,7 +105,7 @@ class Proposal:
         """第 8 段：依建議方案的商品自動帶入必要揭露（KB-DISC-01）與每檔費用。"""
         policy = store.policy
         plan = self.plans.get(self.recommended_plan_id)
-        products = [store.product(i["product_id"]) for i in (plan or {}).get("items", [])]
+        products = [store.product(i["product_id"]) for i in (plan or {}).get("items", []) if i["product_id"] != "deposit"]
         has_cap = any(p.get("distribution", {}).get("may_pay_from_capital") for p in products)
         has_fx = any(p.get("currency") != "TWD" for p in products)
         lines = []

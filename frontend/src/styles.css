@@ -227,3 +227,12 @@ button.cite:hover { background: #cfe8de; }
   .p-section { break-inside: avoid-page; }
   body { font-size: 11pt; }
 }
+
+/* F-29 客戶版列印：只印客戶版摘要；高齡客戶大字 */
+@media print {
+  body.print-client .p-section:not(.p-client_summary), body.print-client .p-head, body.print-client .review-note { display: none !important; }
+  body.print-client .p-client_summary h4 { font-size: 15pt; }
+  body.print-client .p-client_summary .p-text { font-size: 13pt; line-height: 1.9; }
+  body.print-large .p-client_summary .p-text { font-size: 17pt; line-height: 2; }
+  body.print-large .p-client_summary h4 { font-size: 19pt; }
+}

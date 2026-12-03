@@ -1,7 +1,7 @@
 // 程式產生的建議書資料（工具結果）的通用顯示：純量 → 兩欄表；物件陣列 → 表格。
 // 數字：0～1 之間且鍵名像比例的顯示成百分比，大數字加千分位。不解析 HTML。
 
-const PCT_KEYS = /(return|volatility|drawdown|worst|weight|ratio|pct|share|_12m|rate)/i;
+const PCT_KEYS = /(return|volatility|drawdown|worst|weight|ratio|pct|share|_12m|rate|probability)/i;
 const HIDE = new Set(["note", "_events", "doc_id", "assumptions"]);
 
 // 常見欄位的中文名稱；沒列到的顯示原欄位名
@@ -19,6 +19,11 @@ const LABELS: Record<string, string> = {
   annual_fee_twd: "年費（元）", redemption_days: "贖回天數", lockup_months: "閉鎖月數", maturity_months: "到期月數",
   years_sustainable: "可支應年數", sufficient: "足夠", gap: "缺口", required_principal: "所需本金",
   projected_value: "預估終值", required_monthly_contribution: "所需每月投入", kyc: "KYC", customer_id: "客戶編號",
+  monte_carlo: "蒙地卡羅（歷史月報酬重抽樣）", success_probability: "達成機率", success_criterion: "達成條件",
+  end_value_p10: "期末第 10 百分位", end_value_p50: "期末第 50 百分位", end_value_p90: "期末第 90 百分位",
+  runs: "模擬次數", seed: "種子", sample_months: "抽樣月數", depleted_runs: "用完的次數",
+  median_depletion_month: "用完月份中位數", plan_id: "方案", method: "方法", sample_period: "資料期間",
+  months_sustainable: "可支應月數", required_annual_return: "所需年報酬", total_withdrawal: "總提領",
 };
 const label = (k: string) => LABELS[k] ?? k;
 const VALUE_LABELS: Record<string, string> = {

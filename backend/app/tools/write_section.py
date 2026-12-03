@@ -56,7 +56,7 @@ def summarize(r: dict) -> str:
 
 TOOL = Tool(
     name="write_section",
-    description="把一段文字寫進建議書。section_id：s1_profile 客戶概況、s2_health 健檢發現、s3_goal 目標解讀、s4_plans 建議哪個方案與理由、s5_products 為什麼選這些商品、s6_stress 用白話說明風險、s7_suitability 每個 WARN 的說明（addresses 填規則 ID）、s9_followup 追蹤計畫。文字裡的數字必須來自工具結果；不能有禁用語；引用只能用搜過的段落 ID。沒過會退回並說明原因。",
+    description="把一段文字寫進建議書。section_id：s1_profile 客戶概況、s2_health 健檢發現、s3_goal 目標解讀、s4_plans 建議哪個方案與理由、s5_products 為什麼選這些商品、s6_stress 用白話說明風險、s7_suitability 每個 WARN 的說明（addresses 填規則 ID）、s9_followup 追蹤計畫、client_summary 客戶版白話摘要、talking_points 理專面談重點。文字裡的數字必須來自工具結果；不能有禁用語；引用只能用搜過的段落 ID。沒過會退回並說明原因。",
     input_schema={"type": "object", "properties": {
         "section_id": {"type": "string", "enum": list(WRITABLE)},
         "text": {"type": "string"},

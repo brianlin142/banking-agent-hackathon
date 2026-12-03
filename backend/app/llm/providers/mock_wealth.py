@@ -20,6 +20,14 @@ from typing import Any
 from ..types import LLMResponse, ToolCall
 from .mock_provider import KB_FOOTER, KB_KEYWORDS, NOT_FOUND_REPLY, _current_turn, _kb_reply, _load, _sub_questions
 
+MC_WORDS = ("蒙地卡羅", "成功機率", "機率")
+DOMESTIC_WORDS = ("不想碰海外", "不碰海外", "不要海外", "只要台灣", "只投資台灣", "不想要海外")
+SUMMARY_WORDS = ("客戶版", "白話", "面談重點", "給客戶看")
+# 客戶不想碰海外：只用投資台灣、新臺幣計價的商品（依 RR 上限挑）
+DOMESTIC_PLANS = {
+    4: {"WP-018": 0.2, "WP-017": 0.1, "WP-006": 0.3, "WP-023": 0.1, "WP-001": 0.3},
+    2: {"WP-006": 0.3, "WP-023": 0.2, "WP-001": 0.3, "deposit": 0.2},
+}
 PROPOSAL_WORDS = ("建議書", "規劃", "面談", "健檢", "準備", "部位")
 KB_WORDS = ("RR", "高齡", "KYC", "配息", "贖回", "警語", "揭露", "規定", "費用", "手續費", "適合度", "PRR", "禁用",
             "保本", "借款", "風險", "商品", "WP-", "閉鎖", "定存", "理專") + KB_KEYWORDS
@@ -118,6 +126,12 @@ class WealthScript:
             return self.reply(f"這一步沒有成功：{err}。請理專確認後再試一次。")
         if "送出" in q:
             return self.submit()
+        if any(w in q for w in MC_WORDS):
+            return self.monte_carlo()
+        if any(w in q for w in DOMESTIC_WORDS):
+            return self.domestic()
+        if any(w in q for w in SUMMARY_WORDS):
+            return self.client_summary()
         if any(w in q for w in PROPOSAL_WORDS):
             return self.proposal()
         if any(w in q for w in KB_WORDS):
@@ -270,6 +284,120 @@ class WealthScript:
         if s7_after:
             return self.call("check_compliance", {}, thought="WARN 都寫了說明，再跑一次合規檢查。")
         return self.final(profile)
+
+    # ---- F-29：蒙地卡羅 ----
+    def monte_carlo(self) -> LLMResponse:
+        prop = self.last("get_proposal")
+        if not prop:
+            return self.call("get_proposal", {}, thought="先讀目前建議書的建議方案與目標。")
+        profile = self.last("get_client_profile")
+        if not profile:
+            return self.call("get_client_profile", {})
+        goals = profile.get("goals") or []
+        goal = goals[0] if goals else {"type": "growth", "years": profile["kyc"].get("horizon_years", 10)}
+        if not self.done("plan_goal"):
+            args = {"goal_type": goal.get("type", "growth"), "years": goal.get("years") or 10,
+                    "current_amount": goal.get("current_amount") or profile.get("investable_assets", 0),
+                    "assumed_return": 0.04, "method": "monte_carlo"}
+            for k in ("target_amount", "monthly_contribution", "monthly_withdrawal"):
+                if goal.get(k):
+                    args[k] = goal[k]
+            return self.call("plan_goal", args, thought="用建議方案的歷史月報酬重抽樣 1,000 次，看達成目標的機率。")
+        mc = self.last("plan_goal").get("monte_carlo") or {}
+        prob = mc.get("success_probability")
+        lines = [f"以建議方案 {mc.get('plan_id', '')} 的模擬歷史月報酬重抽樣 {mc.get('runs', 1000):,} 次（固定種子，可重現）："]
+        if prob is not None:
+            lines.append(f"- 達成機率約 {_pct(prob)}（條件：{mc.get('success_criterion', '')}）。")
+        lines.append(f"- 期末金額：較差情境（第 10 百分位）NT${mc.get('end_value_p10', 0):,}、中間（第 50 百分位）"
+                     f"NT${mc.get('end_value_p50', 0):,}、較好（第 90 百分位）NT${mc.get('end_value_p90', 0):,}。")
+        lines.append("這是用模擬資料算出的情境分布，不是保證；已更新到建議書第 3 段的計算結果。")
+        return self.reply("\n".join(lines))
+
+    # ---- F-29：對話式修改方案（客戶不想碰海外） ----
+    def domestic(self) -> LLMResponse:
+        prop = self.last("get_proposal")
+        if not prop:
+            return self.call("get_proposal", {}, thought="先讀目前的建議方案。")
+        profile = self.last("get_client_profile")
+        if not profile:
+            return self.call("get_client_profile", {})
+        if profile.get("kyc_expired"):
+            return self.proposal()
+        risk = profile["kyc"]["risk_profile"]
+        limit = RISK_LIMIT.get(risk, 4)
+        plans = self.done("build_allocation")
+        if not plans:
+            weights = DOMESTIC_PLANS[4 if limit >= 4 else 2]
+            return self.call("build_allocation", {"name": "只投資台灣的方案", "weights": weights},
+                             thought=f"客戶不想碰海外：改用投資台灣、新臺幣計價的商品，並維持在{risk}型的 RR{limit} 以內，重新配置。")
+        if len(self.done("run_stress_test")) < len(plans):
+            return self.call("run_stress_test", {"plan_id": plans[-1][1].get("plan_id")})
+        written = [c["input"]["section_id"] for c, r in self.done("write_section") if r.get("status") != "rejected"]
+        tried = [c["input"]["section_id"] for c, _ in self.done("write_section")]
+        for sid in REVISED:
+            if sid not in written:
+                return self.write(sid, profile, retry=sid in tried)
+        checks = self.done("check_compliance")
+        if not checks:
+            return self.call("check_compliance", {}, thought="方案改好了，重新做合規檢查。")
+        last = checks[-1][1]
+        pos = {c["id"]: k for k, c in enumerate(self.calls)}
+        s7_after = [c for c, r in self.done("write_section") if c["input"]["section_id"] == "s7_suitability"
+                    and r.get("status") != "rejected" and pos[c["id"]] > pos[checks[-1][0]["id"]]]
+        if not last.get("block_count") and last.get("unaddressed_warns") and len(checks) < 3:
+            if not s7_after:
+                return self.write("s7_suitability", profile, retry=False)
+        if s7_after:
+            return self.call("check_compliance", {}, thought="WARN 都寫了說明，再跑一次合規檢查。")
+        plan = plans[-1][1]
+        prr = _dig(plan, "prr.prr", "prr")
+        ids = "、".join(i["product_id"] for i in plan.get("items", []) if i["product_id"] != "deposit")
+        lines = [f"已依客戶「不想碰海外」改成{plan.get('name', '新方案')}（{plan.get('plan_id', '')}）：{ids}，組合風險等級 PRR {prr}。"]
+        if last.get("block_count"):
+            lines.append(f"- 合規檢查仍有 BLOCK：{'、'.join(last.get('blocks', []))}，請理專決定怎麼處理。")
+        else:
+            lines.append(f"- 合規檢查沒有 BLOCK；WARN：{'、'.join(last.get('warns', [])) or '無'}（已在第七段說明）。")
+            lines.append("- 注意：只投資台灣，市場集中度比原方案高，第六段的壓力測試已更新。請在「建議書」分頁審閱。")
+        return self.reply("\n".join(lines))
+
+    # ---- F-29：客戶版摘要與面談重點 ----
+    def client_summary(self) -> LLMResponse:
+        prop = self.last("get_proposal")
+        if not prop:
+            return self.call("get_proposal", {}, thought="先讀目前的建議書，再寫客戶版摘要與面談重點。")
+        written = [c["input"]["section_id"] for c, r in self.done("write_section") if r.get("status") != "rejected"]
+        tried = [c["input"]["section_id"] for c, _ in self.done("write_section")]
+        for sid in ("client_summary", "talking_points"):
+            if sid not in written:
+                text = self.summary_text(sid, prop)
+                if sid in tried:
+                    text = re.sub(r"[0-9０-９][0-9,，.．%％]*", "", text)
+                return self.call("write_section", {"section_id": sid, "text": text})
+        return self.reply(f"已寫好{prop.get('client_name', '')}的客戶版白話摘要與理專面談重點（建議書最後兩段）。"
+                          "可以在「建議書」分頁按「列印客戶版」印給客戶。")
+
+    def summary_text(self, sid: str, prop: dict) -> str:
+        plan = prop.get("recommended_plan") or {}
+        items = [i for i in plan.get("items", []) if i.get("weight")]
+        worst = prop.get("stress_worst") or {}
+        name = prop.get("client_name", "")
+        if sid == "client_summary":
+            lines = [f"{name}您好：", f"這份建議是依照您「{prop.get('risk_profile', '')}型」的風險屬性準備的。"]
+            lines.append("建議的分配：" + "、".join(f"{i['name']} {i['weight'] * 100:.0f}%" for i in items) + "。")
+            if worst.get("worst_value"):
+                lines.append(f"風險提醒：在模擬的市場大跌情境中，投入 100 萬元時，最壞約剩 NT${worst['worst_value']:,.0f}。"
+                             "市場下跌時，請先和理專討論，不要急著賣出。")
+            lines.append("投資有風險，過去績效不代表未來表現；有配息的商品，配息可能來自本金。")
+            lines.append("本摘要由 AI 輔助產生，經理財專員審閱。")
+            return "\n".join(lines)
+        check = prop.get("latest_check") or {}
+        lines = ["面談重點（理專用）：",
+                 f"1. 先確認客戶的狀況沒有改變：風險屬性仍是{prop.get('risk_profile', '')}型、資金用途與期限不變。",
+                 f"2. 說明建議方案 {plan.get('plan_id', '')} 與現有部位的差別，以及調整的原因。"]
+        for w in check.get("warns", []):
+            lines.append(f"3. {w}：照第七段的說明向客戶解釋，並取得客戶確認或記錄意願。")
+        lines.append("4. 說明費用與第八段的風險揭露；客戶問到報酬時，強調是模擬資料、不是保證。")
+        return "\n".join(lines)
 
     def first_citation(self, prefer: str = "") -> str:
         for _, r in self.done("search_bank_docs"):

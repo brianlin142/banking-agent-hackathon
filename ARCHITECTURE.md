@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋兩個流程（R 零售示範、B 理專財管建議書）＋工具註冊表＋記憶體中的假銀行／財管資料＋財管計算與合規引擎＋文件知識庫檢索）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-04
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`db6d480`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`b6174cb`
 
 ## 1. 鳥瞰
 
@@ -177,7 +177,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/llm/providers/bedrock_provider.py` | AWS Bedrock | `BedrockProvider.complete()`：`boto3.client("bedrock-runtime").converse()`＋`toolConfig`；`_to_converse_messages()` 把內部格式轉成 Converse 格式（丟掉 thinking）；`embed()` 用 `invoke_model`（Cohere Embed 一次 96 段、Titan 一次一段；模型 ID 來自 `BEDROCK_EMBED_MODEL_ID`）；憑證過期回清楚的錯誤訊息；狀態：完成，**尚未用真的 Workshop 憑證測過**（模型 ID 待確認） |
 | `backend/app/llm/providers/anthropic_provider.py` | Anthropic API（備用） | `AnthropicProvider.complete()`：`client.beta.messages.create`，adaptive thinking（摘要顯示在步驟面板）、`output_config.effort`、server-side fallback（`fallbacks="default"`）；回傳的 content blocks 原樣存回對話；狀態：完成，**尚未用真金鑰測過** |
 | `backend/app/llm/providers/mock_provider.py` | 離線劇本（鐵律 2） | `MockProvider.complete()`：`_plan()` 依關鍵字決定工具順序——有轉帳動作（`_TRANSFER_ACTION`：轉/匯＋金額、轉給…）：餘額→收款人→轉帳；問規定（`KB_KEYWORDS`）：把問題拆成子問題（`_sub_questions()`），每個子問題呼叫一次 `search_bank_docs`；支出：交易→統計；交易；餘額。一次回一個工具呼叫，全部完成後 `_compose_reply()` 整理回覆；知識庫回覆由 `_kb_reply()` 取第一段的摘要（`_snippet()`）並標 `[段落 id]`，找不到就回 `NOT_FOUND_REPLY`；使用者取消就停；工具清單有 `check_compliance`（流程 B）時改走 `mock_wealth.py`；狀態：**假模型**，完成 |
-| `backend/app/llm/providers/mock_wealth.py` | 流程 B 離線劇本（F-27） | `WealthScript.next()`：「送出」→ `submit_for_review`；「建議書／規劃／面談／健檢／準備／部位」→ 依客戶跑劇本（KYC 過期就停；教育金目標走林美華的選項劇本；其他：持有 → 健檢 → 試算 → 查文件 ×2 → 篩選 → 配置 → 壓力測試 → 寫 6 段 → 合規檢查 → 有 BLOCK 就改第二版 `WANG_PLAN_2` → 重寫 → 第 7 段說明 WARN → 再檢查）；規定類關鍵字 → `search_bank_docs` 摘錄。段落文字是模板，數字一律從工具結果取（`_dig()`），所以會通過 R-W14；狀態：**假模型**，完成 |
+| `backend/app/llm/providers/mock_wealth.py` | 流程 B 離線劇本（F-27） | `WealthScript.next()`：「送出」→ `submit_for_review`；「建議書／規劃／面談／健檢／準備／部位」→ 依客戶跑劇本；F-29：「蒙地卡羅／成功機率」→ `get_proposal` → `plan_goal(method=monte_carlo)`；「不想碰海外」→ 用 `DOMESTIC_PLANS`（只投資台灣）重新配置 → 壓力測試 → 重寫 4～6 段 → 檢查（WARN 寫第 7 段再檢查）；「客戶版／面談重點」→ `get_proposal` → 寫 `client_summary`、`talking_points`（KYC 過期就停；教育金目標走林美華的選項劇本；其他：持有 → 健檢 → 試算 → 查文件 ×2 → 篩選 → 配置 → 壓力測試 → 寫 6 段 → 合規檢查 → 有 BLOCK 就改第二版 `WANG_PLAN_2` → 重寫 → 第 7 段說明 WARN → 再檢查）；規定類關鍵字 → `search_bank_docs` 摘錄。段落文字是模板，數字一律從工具結果取（`_dig()`），所以會通過 R-W14；狀態：**假模型**，完成 |
 
 ### backend/app/cloud/
 
@@ -216,14 +216,15 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/tools/get_client_profile.py` | 客戶概況（流程 B） | 不需確認；年齡、高齡、KYC（過期就回 `kyc_expired` 與停止訊息、不建立建議書）、目標；收進第 1 段資料 |
 | `backend/app/tools/get_holdings.py` | 客戶持有部位 | 不需確認；每筆加 `months_held` |
 | `backend/app/tools/analyze_portfolio.py` | 現況健檢（F-21） | 不需確認；呼叫 `wealth.analytics.analyze_portfolio()`；第 2 段資料 |
-| `backend/app/tools/plan_goal.py` | 目標試算（F-21） | 不需確認；`wealth.planning.plan_goal()`；第 3 段資料 |
+| `backend/app/tools/plan_goal.py` | 目標試算（F-21、F-29） | 不需確認；`wealth.planning.plan_goal()`；`method=monte_carlo` 另用建議方案（或 `plan_id`）的權重跑 `wealth.montecarlo.monte_carlo_goal()`，結果放 `monte_carlo`；第 3 段資料；`summarize()` |
+| `backend/app/tools/get_proposal.py` | 讀目前建議書（F-29） | 不需確認；唯讀摘要：建議方案（商品、比例、PRR、指標）、目標、蒙地卡羅、壓力測試最差情境、最新檢查、覆核意見；數字收進 `fact_values`；後續對話（客戶版摘要、改方案、依意見修改）先讀它 |
 | `backend/app/tools/search_products.py` | 商品篩選（F-22） | 不需確認；`wealth.screening.search_products()`（RR 上限、資產類別、幣別、閉鎖期等） |
 | `backend/app/tools/build_allocation.py` | 建立配置方案（F-22） | 不需確認；`wealth.allocation.build_allocation()`；方案編號 P1、P2…，最新的設為建議方案；存 `plans`、`plan_inputs`（給合規檢查） |
 | `backend/app/tools/run_stress_test.py` | 壓力測試（F-23） | 不需確認；`wealth.stress.run_stress_test()`；結果併進方案、第 6 段資料 |
 | `backend/app/tools/write_section.py` | 寫建議書段落（F-24） | 不需確認；段落檢查 `check_section()`：Agent 寫的數字要追溯得到（R-W14）、禁用語（R-W13）、引用要是搜過的段落；不過就回錯誤不寫入；`addresses` 記這段說明了哪些 WARN；`apply_text()` 也給 PATCH 用 |
 | `backend/app/tools/check_compliance.py` | 合規檢查（F-25） | 不需確認；`run_check()` → `wealth.compliance.check_compliance()`（純程式）；檢查紀錄只增不改；有 BLOCK 時修改輪數 +1（上限 3 輪）；送 `compliance_result` 事件 |
-| `backend/app/tools/transcribe_meeting.py` | 面談錄音轉逐字稿（F-32） | 不需確認；參數 `file_id`；`get_cloud().transcribe.run()` → 回 `service="Transcribe"`、`mode`、`segments`、`speakers`、`cached`、（aws 失敗時）`fallback`／`error`；逐字稿再過 Guardrails INPUT（`input_guardrail`）；`render_for_model()` 包成 `<transcript>` 並註明是資料不是指令；錯誤轉 `BankError`；`mmss()`；**還沒掛進流程** |
-| `backend/app/tools/summarize_meeting.py` | 面談重點與 KYC 落差（F-33） | 不需確認；參數 `file_id`、選填 `customer_id`、`kyc_risk_profile`；重點：mock provider 用規則（`rule_points()`，五類各附 `[mm:ss]`），其他 provider 經 `get_gateway().complete()` 要 JSON，失敗退回規則並標 fallback；`identify_roles()` 判斷理專／客戶；`kyc_gaps()` 一律程式判斷（KYC 從 `data/wealth/clients.json` 唯讀，`risk_profile_changed` 永遠 false）；情緒經 `cloud.sentiment`；**還沒掛進流程** |
+| `backend/app/tools/transcribe_meeting.py` | 面談錄音轉逐字稿（F-32） | 不需確認；參數 `file_id`；`get_cloud().transcribe.run()` → 回 `service="Transcribe"`、`mode`、`segments`、`speakers`、`cached`、（aws 失敗時）`fallback`／`error`；逐字稿再過 Guardrails INPUT（`input_guardrail`）；`render_for_model()` 包成 `<transcript>` 並註明是資料不是指令；錯誤轉 `BankError`；`mmss()`；已掛進流程 B |
+| `backend/app/tools/summarize_meeting.py` | 面談重點與 KYC 落差（F-33） | 不需確認；參數 `file_id`、選填 `customer_id`、`kyc_risk_profile`；重點：mock provider 用規則（`rule_points()`，五類各附 `[mm:ss]`），其他 provider 經 `get_gateway().complete()` 要 JSON，失敗退回規則並標 fallback；`identify_roles()` 判斷理專／客戶；`kyc_gaps()` 一律程式判斷（KYC 從 `data/wealth/clients.json` 唯讀，`risk_profile_changed` 永遠 false）；情緒經 `cloud.sentiment`；已掛進流程 B |
 | `backend/app/tools/submit_for_review.py` | 送出主管覆核（F-25） | **需要確認**；`describe_action()` 先跑送出關卡 `Proposal.submit_problems()`（最新檢查沒有 BLOCK、每個 WARN 有說明、檢查後沒再改、檢查的是建議方案），不過就回錯誤不跳卡；確認後狀態改 `pending_review` 並鎖定、寫稽核紀錄 |
 
 ### backend/app/workflows/
@@ -235,7 +236,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/workflows/` | 流程 | |
 | `backend/app/workflows/__init__.py` | 註冊 | `Workflow`（workflow_id、name、description、user_role、tools、system_prompt、samples、max_steps）、`WORKFLOWS`、`DEFAULT_WORKFLOW`、`get_workflow()`（不認得丟 KeyError → API 404） |
 | `backend/app/workflows/retail_demo.py` | 流程 R：零售示範 | 5 個帳務工具；提示詞沿用 `agent/prompts.py` |
-| `backend/app/workflows/wealth_proposal.py` | 流程 B：理專財管建議書 | 11 個工具、提示詞（鐵律 7～11 原句、建議書步驟、客戶編號 W001 格式給 mock 用）、`max_steps=40`；主管退回時把意見放進提示詞（`_review_line()`） |
+| `backend/app/workflows/wealth_proposal.py` | 流程 B：理專財管建議書 | 14 個工具（含 `get_proposal`、`transcribe_meeting`、`summarize_meeting`）、提示詞（鐵律 7～11 原句、建議書步驟、客戶編號 W001 格式給 mock 用）、`max_steps=40`；主管退回時把意見放進提示詞（`_review_line()`） |
 
 ### backend/app/wealth/
 
@@ -250,10 +251,11 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/wealth/planning.py` | 目標試算（F-21） | `plan_goal(goal_type, …)`：提領型（可支應年數、所需本金）與累積型（預估終值、缺口、所需月投入／報酬）；月利率 `(1+r)^(1/12)-1` |
 | `backend/app/wealth/screening.py` | 商品篩選（F-22） | `search_products(store, max_rr, asset_classes, currencies, …)`；`rr=null`（存款）不受 RR 限制 |
 | `backend/app/wealth/allocation.py` | 配置（F-22） | `build_allocation(store, client, name, weights, total_amount)`：金額、keep／new、要賣的部位與後收費、用到的存款、PRR、配置、歷史指標、費用、流動性 |
+| `backend/app/wealth/montecarlo.py` | 蒙地卡羅（F-29） | `simulate(monthly_returns, months, current, contribution, withdrawal, target)`：歷史月報酬重抽樣、`RUNS=1000`、`SEED=20261204`、每月先計報酬再投入或提領；回達成機率、期末 10／50／90 百分位、用完次數；`monte_carlo_goal(store, weights, …)` 用 `portfolio_returns()` |
 | `backend/app/wealth/stress.py` | 壓力測試（F-23） | `run_stress_test(store, weights, amount)`：歷史 3 個＋假設 3 個情境；結構型與存款不受假設衝擊（`UNSHOCKED_CLASSES`） |
 | `backend/app/wealth/numbers.py` | 數字追溯（R-W14） | `extract_numbers()`、`collect_facts()`、`untraced_numbers(text, facts)`：不分正負、年月互換、排除西元年與條列編號 |
 | `backend/app/wealth/compliance.py` | 合規規則（F-25） | `check_compliance(ci, store)` → R-W01～R-W15 結果（BLOCK／WARN／INFO、證據、依據 KB 段落）；`check_text()`（禁用語清單**只有一份**：`policy.json` 的 `banned_phrases`，Guardrails 也讀它；否定用法不算）；`RULES`、`build_ctx()`、`required_disclosures_for()` |
-| `backend/app/wealth/proposal.py` | 建議書狀態（F-24） | `SECTIONS`（封面、1～9 段、附錄）、`Proposal`（plans、fact_values、citations、compliance_history、status、review、review_history）：`cover_text()`（AI 聲明）、`disclosure_text()`（必要揭露＋每檔費用）、`compliance_input()`、`unaddressed_warns()`、`submit_problems()`、`public()`；ID `PRP-日期-序號` |
+| `backend/app/wealth/proposal.py` | 建議書狀態（F-24） | `SECTIONS`（封面、1～9 段、附錄、客戶版摘要 `client_summary`、理專面談重點 `talking_points`）、`Proposal`（plans、fact_values、citations、compliance_history、status、review、review_history）：`cover_text()`（AI 聲明）、`disclosure_text()`（必要揭露＋每檔費用）、`compliance_input()`、`unaddressed_warns()`、`submit_problems()`、`public()`；ID `PRP-日期-序號` |
 | `backend/app/wealth/audit.py` | 稽核紀錄（F-28） | 只增不改：`append(actor, action, proposal_id, detail)` 寫記憶體＋`data/runtime/audit.jsonl`（不進 git，路徑 `AUDIT_LOG`；寫檔失敗只印警告）、`entries(proposal_id)`、`now_text()`（固定台灣時間 UTC+8，容器沒有時區資料）；刻意沒有修改／刪除函式（T-HN-029） |
 | `backend/app/wealth/workbench.py` | 工具共用 | `client_info()`、`proposal()`（KYC 過期丟 BankError、不建立）、`require_editable()`、`record()`（收數字、更新段落資料、附 `proposal_updated` 事件；事件裡的建議書是深拷貝，避免互相參照） |
 
@@ -286,6 +288,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_wealth_numbers.py` | T-HN-021 | 數字抽取與追溯 |
 | `backend/tests/test_wealth_no_llm.py` | T-HN-027 | `wealth/` 不 import 模型 SDK（AST 掃描＋實際載入） |
 | `backend/tests/test_wealth_real_data.py` | T-HN-018～020（真資料） | `data/wealth/` 存在時跑 W001 整條引擎：現況 PRR 5、方案一被 R-W02／06 擋、方案二只剩 WARN |
+| `backend/tests/test_wealth_f29.py` | T-HN-019、024（F-29） | 蒙地卡羅可重現、報酬 0 時與公式一致、沒資料報錯；王建民後續對話：蒙地卡羅一輪、不碰海外重新配置（只台灣、RR ≤ 4、沒有 BLOCK）、客戶版摘要（AI 聲明、經過禁用語與數字檢查） |
 | `backend/tests/test_wealth_review.py` | T-HN-029 | 覆核清單；退回沒意見回 400、退回後解鎖且意見進 Agent 提示詞；核准後「已核准」、稽核紀錄（記憶體與檔案）有 submit→approve、不能再覆核；`audit.py` 只有 4 個函式、沒有修改刪除 |
 | `backend/tests/cloud_helpers.py` | AWS 測試共用 | `StubbedClients`（botocore Stubber 假 client，假憑證、不連網）、`streaming()`、`aws_cloud()`／`mock_cloud()`（指到 tmp 快取）、`USAGE` |
 | `backend/tests/test_cloud_gateway.py` | T-HN-030、038 | boto3 只在允許位置、cloud 沒有模型呼叫、mock 不載入 boto3；憑證過期：有 fixture 標「示範結果（AWS 呼叫失敗）」＋原因、沒有就丟錯（工具回 BankError）、狀態 API 該服務紅燈 |
@@ -391,11 +394,11 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/components/CitationDrawer.tsx` | 出處抽屜（F-13） | 右側蓋在步驟面板上：文件名、doc_id、版本、生效日、章節、標亮的段落原文（用 `Markdown`）；「看整份文件 →」切到知識庫分頁並標亮該段 |
 | `frontend/src/components/KnowledgePanel.tsx` | 知識庫分頁（F-17） | 左：文件清單（分類、對象、版本、生效日）；右：全文（`Markdown`）與段落 id 標籤；`highlight` 標亮從出處跳過來的段落 |
 | `frontend/src/components/Markdown.tsx` | 小型 markdown 顯示 | 標題、表格、條列、引用、段落；不解析 HTML |
-| `frontend/src/components/StepsPanel.tsx` | 右側 Agent 步驟面板（F-05） | `StepsPanel`、`TOOL_LABELS`（工具中文名）；每個工具呼叫顯示參數（`search_bank_docs` 只顯示查詢字串）與結果摘要（知識庫列命中段落 id）；自動捲到底 |
+| `frontend/src/components/StepsPanel.tsx` | 右側 Agent 步驟面板（F-05） | `StepsPanel`、`TOOL_LABELS`（工具中文名，含流程 B 與面談工具）；每個工具呼叫顯示參數（`search_bank_docs` 只顯示查詢字串）與結果摘要（知識庫列命中段落 id）；自動捲到底 |
 | `frontend/src/components/ConfirmCard.tsx` | 確認卡（F-06） | 欄位表＋「取消」「確認執行」 |
 | `frontend/src/components/CustomerBar.tsx` | 上方列（F-08） | 流程下拉；流程 R：示範客戶下拉、帳戶餘額；流程 B：身分下拉（理專／主管，F-28）；目前 LLM、重置 Demo |
 | `frontend/src/components/WealthClientList.tsx` | 理專客戶清單（F-26） | W001～W010：風險屬性、年齡、高齡標記、KYC 狀態（有效／快到期／過期） |
-| `frontend/src/components/ProposalPanel.tsx` | 建議書分頁（F-26） | 狀態、各段文字（`CitedText`）與資料表、段落檢查問題；可寫段落可編輯 → `PATCH` → 顯示重檢結果（`readOnly` 時不能改）；送出／退回／核准提示（`ReviewNote`）；「匯出 PDF／列印」：`printPageStyle()` 動態產生 `@page` 頁首（客戶、文件編號、狀態）與頁尾（警語）＋頁碼 |
+| `frontend/src/components/ProposalPanel.tsx` | 建議書分頁（F-26） | 狀態、各段文字（`CitedText`）與資料表、段落檢查問題；可寫段落可編輯 → `PATCH` → 顯示重檢結果（`readOnly` 時不能改）；送出／退回／核准提示（`ReviewNote`）；「列印客戶版」（`printClientVersion()`：body 加 `print-client`，高齡加 `print-large`，只印客戶版摘要）；「匯出 PDF／列印」：`printPageStyle()` 動態產生 `@page` 頁首（客戶、文件編號、狀態）與頁尾（警語）＋頁碼 |
 | `frontend/src/components/ReviewPanel.tsx` | 主管覆核（F-28） | 左：待覆核清單（`/api/review/queue`）；中：建議書唯讀（`ProposalPanel readOnly`）；右：核准／退回（退回必填意見）、合規檢查、稽核紀錄 |
 | `frontend/src/components/CompliancePanel.tsx` | 合規檢查分頁（F-26） | 每輪檢查的 BLOCK／WARN 數；最新一輪的規則結果（嚴重度、訊息、證據）、WARN 已說明／待說明、依據段落連到知識庫 |
 | `frontend/src/components/DataView.tsx` | 資料表顯示 | 把工具結果的物件／陣列畫成表格（`fmt` 處理比例、金額；`LABELS` 常見欄位的中文名稱） |
@@ -646,6 +649,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_wealth_numbers.py` | T-HN-021 |
 | `backend/tests/test_wealth_e2e.py` | T-HN-023～026、T-HN-028 |
 | `backend/tests/test_wealth_review.py` | T-HN-029 |
+| `backend/tests/test_wealth_f29.py` | T-HN-019、T-HN-024（F-29 蒙地卡羅、後續對話） |
 | `backend/tests/test_wealth_no_llm.py` | T-HN-027 |
 | `backend/tests/test_wealth_real_data.py` | T-HN-018～020（真資料整條引擎） |
 | `backend/tests/test_cloud_gateway.py` | T-HN-030、T-HN-038 |

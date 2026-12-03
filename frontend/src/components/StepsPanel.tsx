@@ -10,6 +10,19 @@ export const TOOL_LABELS: Record<string, string> = {
   list_payees: "查約定收款人",
   transfer_funds: "轉帳",
   search_bank_docs: "搜尋銀行文件",
+  get_client_profile: "讀客戶概況",
+  get_holdings: "讀持有部位",
+  analyze_portfolio: "現況健檢",
+  plan_goal: "目標試算",
+  search_products: "篩選商品",
+  build_allocation: "建立配置方案",
+  run_stress_test: "壓力測試",
+  write_section: "寫建議書段落",
+  check_compliance: "合規檢查",
+  submit_for_review: "送出主管覆核",
+  get_proposal: "讀目前建議書",
+  transcribe_meeting: "錄音轉逐字稿",
+  summarize_meeting: "整理面談重點",
 };
 
 export interface Turn {
