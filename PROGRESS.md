@@ -2,11 +2,11 @@
 
 ## 現在在做什麼／下一步
 
-- **現在**：題目改為「理專 AI 工作台：財管建議書 Agent」（流程 B）。P0 進行中，分四條線並行（見 [docs/plan-wealth-proposal.md](docs/plan-wealth-proposal.md) 第 1 節）：W1 假資料（已合併）、W2 知識庫（已合併）、W3 計算與合規引擎（進行中）、W4 AWS cloud 後端（暫停到 12/4 02:50，token 分配）。主線：流程切換、11 個財管工具、建議書狀態、mock 劇本、前端理專工作台（已完成，待 W3 引擎接上）。
+- **現在**：財管建議書 P0（F-19～F-27）完成並部署（`b761b58`）：W1 假資料、W2 知識庫、W3 引擎已合併；mock 下王建民（BLOCK → 修正 → WARN 說明 → 送出鎖定）、陳怡君（KYC 過期停止）、林美華（教育金）都跑通，docker＋headless Chrome 實測正常；156 個測試通過，T-HN-007 通過。W4（AWS cloud 後端）暫停中，12/4 02:50 自動恢復。
 - **下一步**：
-  1. 合併 W3 → 依引擎實際回傳欄位修 mock 劇本 → 補 T-HN-023～026、028 → 王建民 mock 全流程跑通。
-  2. 更新 ARCHITECTURE → `bash scripts/run_checks.sh` → docker＋瀏覽器實測 → commit、push、部署。
-  3. 合併 W4（AWS 後端）；P1（F-28 覆核／PDF、F-29）與 AWS 前端（F-35 等）視時間做。
+  1. 合併 W4（`backend/app/cloud/`）→ 補 AWS 前端（F-35 狀態列等）。
+  2. P1：F-28 主管覆核／PDF、F-29。
+  3. 用真模型（Bedrock／Anthropic）跑一輪流程 B，看是否照規則寫段落、標出處；寫 demo 腳本。
 
 ## 紀錄（新到舊）
 
@@ -23,6 +23,8 @@
   - F-26 前端理專工作台：流程切換、客戶清單（KYC 狀態、高齡標記）、右側「步驟／建議書／合規檢查」分頁、段落編輯、合規檢查輪次與規則依據連到知識庫。
   - F-27 mock 劇本（`llm/providers/mock_wealth.py`）：王建民（第一版故意 BLOCK → 修正 → WARN 說明）、陳怡君（KYC 過期停止）、林美華（教育金）。
 - 知識庫問答（T-HN-012、014）改在流程 B 測（流程 R 不再有 `search_bank_docs`）。
+- W3 引擎合併後整合時修掉：建議書事件與工具結果互相參照（JSON 無法序列化，改深拷貝）；流程 B 一輪約 25 次工具呼叫，`Workflow.max_steps` 設 40；Dockerfile 漏帶 `data/wealth`。
+- 測試：T-HN-016～028 全部有測試，`bash scripts/run_checks.sh` 156 passed、黃金集 recall@5 100%。部署到伺服器，T-HN-007 通過。
 
 ### 2026-12-03 整合 AWS 服務整合變更（F-30～F-40）
 
