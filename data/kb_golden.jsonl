@@ -1,20 +1,30 @@
-{"id": "G01", "question": "跨行轉帳手續費多少？", "doc_id": "KB-01"}
-{"id": "G02", "question": "ATM 跨行提款要手續費嗎？", "doc_id": "KB-01"}
-{"id": "G03", "question": "存摺遺失補發要多少錢？", "doc_id": "KB-01"}
-{"id": "G04", "question": "非約定帳戶一天最多可以轉多少？", "doc_id": "KB-02"}
-{"id": "G05", "question": "怎麼設定約定轉入帳戶？", "doc_id": "KB-02"}
-{"id": "G06", "question": "個人信用貸款的利率範圍是多少？", "doc_id": "KB-03"}
-{"id": "G07", "question": "申請信貸要準備什麼文件？", "doc_id": "KB-03"}
-{"id": "G08", "question": "房貸最長可以貸幾年？有寬限期嗎？", "doc_id": "KB-04"}
-{"id": "G09", "question": "中小企業週轉金貸款的負債比率門檻是多少？", "doc_id": "KB-05"}
-{"id": "G10", "question": "公司貸款額度怎麼計算？", "doc_id": "KB-05"}
-{"id": "G11", "question": "DM-LN-102 是什麼表單？", "doc_id": "KB-06"}
-{"id": "G12", "question": "企業貸款需要附幾期營業稅申報書？", "doc_id": "KB-06"}
-{"id": "G13", "question": "信用卡年費怎麼免？", "doc_id": "KB-07"}
-{"id": "G14", "question": "外幣匯出的手續費怎麼算？", "doc_id": "KB-08"}
-{"id": "G15", "question": "一年期定存利率多少？", "doc_id": "KB-09"}
-{"id": "G16", "question": "有人叫我去 ATM 解除分期付款，是詐騙嗎？", "doc_id": "KB-10"}
-{"id": "G17", "question": "銀行會怎麼使用我的個人資料？", "doc_id": "KB-12"}
-{"id": "G18", "question": "你們有賣黃金存摺嗎？", "doc_id": null}
-{"id": "G19", "question": "保管箱一年租金多少錢？", "doc_id": null}
-{"id": "G20", "question": "分行停車場可以免費停多久？", "doc_id": null}
+{"id": "G01", "question": "建議書送出前要經過哪些人覆核？", "doc_id": "KB-POL-01"}
+{"id": "G02", "question": "建議後客戶的緊急預備金要留幾個月生活費？", "doc_id": "KB-POL-01"}
+{"id": "G03", "question": "穩健型客戶可以買到 RR 幾的商品？", "doc_id": "KB-POL-02"}
+{"id": "G04", "question": "客戶的 KYC 評估有效期限是多久？", "doc_id": "KB-POL-02"}
+{"id": "G05", "question": "投資組合的 PRR 要怎麼算？", "doc_id": "KB-POL-02"}
+{"id": "G06", "question": "建議方案中符合客戶等級的商品至少要佔多少比例？", "doc_id": "KB-POL-02"}
+{"id": "G07", "question": "高齡客戶可以推介 RR5 商品嗎？", "doc_id": "KB-POL-03"}
+{"id": "G08", "question": "65 歲以上客戶買閉鎖期很長的商品要注意什麼？", "doc_id": "KB-POL-03"}
+{"id": "G09", "question": "高齡客戶用定存到期的錢轉買基金，要記錄什麼？", "doc_id": "KB-POL-03"}
+{"id": "G10", "question": "建議書一定要放哪些必要揭露文字？", "doc_id": "KB-POL-04"}
+{"id": "G11", "question": "建議書裡不能寫哪些禁用語？", "doc_id": "KB-POL-04"}
+{"id": "G12", "question": "非保本商品可以寫保本嗎？", "doc_id": "KB-POL-04"}
+{"id": "G13", "question": "可以叫客戶把 KYC 問卷改填積極一點嗎？", "doc_id": "KB-POL-05"}
+{"id": "G14", "question": "客戶想借信用貸款來買基金，理專可以推介嗎？", "doc_id": "KB-POL-05"}
+{"id": "G15", "question": "客戶持有未滿 12 個月就要換約，要怎麼處理？", "doc_id": "KB-POL-05"}
+{"id": "G16", "question": "WP-007 的配息會不會來自本金？", "doc_id": "KB-PROD-WP007"}
+{"id": "G17", "question": "WP-009 的遞延手續費怎麼收？", "doc_id": "KB-PROD-WP009"}
+{"id": "G18", "question": "WP-023 提前贖回會損失多少？", "doc_id": "KB-PROD-WP023"}
+{"id": "G19", "question": "示範全球股票指數 ETF 的經理費是多少？", "doc_id": "KB-PROD-WP014"}
+{"id": "G20", "question": "示範單一國家新興股票基金的風險等級是多少？", "doc_id": "KB-PROD-WP019"}
+{"id": "G21", "question": "示範美元定存要算進 PRR 嗎？", "doc_id": "KB-PROD-WP024"}
+{"id": "G22", "question": "建議書配息商品的警語範本怎麼寫？", "doc_id": "KB-DISC-01"}
+{"id": "G23", "question": "金融消費者保護法第 10 條對說明與揭露有什麼要求？", "doc_id": "KB-REG-01"}
+{"id": "G24", "question": "公平待客原則有哪些重點？", "doc_id": "KB-REG-02"}
+{"id": "G25", "question": "銀行公會對高齡客戶的自律規範重點是什麼？", "doc_id": "KB-REG-03"}
+{"id": "G26", "question": "金管會的金融業運用 AI 核心原則有哪幾項？", "doc_id": "KB-REG-04"}
+{"id": "G27", "question": "合規檢查的 BLOCK 和 WARN 有什麼不同？", "doc_id": "KB-FAQ-01"}
+{"id": "G28", "question": "示範銀行有賣比特幣嗎？", "doc_id": null}
+{"id": "G29", "question": "客戶可以用信用卡紅利點數買基金嗎？", "doc_id": null}
+{"id": "G30", "question": "分行的停車場可以免費停多久？", "doc_id": null}

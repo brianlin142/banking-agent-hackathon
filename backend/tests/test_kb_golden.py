@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def report():
     rows = load_golden(ROOT / "data" / "kb_golden.jsonl")
-    assert len(rows) == 20 and sum(1 for r in rows if r["doc_id"]) == 17
+    assert len(rows) == 30 and sum(1 for r in rows if r["doc_id"]) == 27
+    assert sum(1 for r in rows if r["doc_id"] and "WP-" in r["question"]) >= 3  # 用商品代號問
     return evaluate(KnowledgeBase.from_dirs(ROOT / "data" / "kb"), rows)
 
 
@@ -22,8 +23,12 @@ def test_T_HN_010_recall_at_5(no_network):
 
 def test_T_HN_010_code_query_uses_exact_match():
     kb = KnowledgeBase.from_dirs(ROOT / "data" / "kb")
-    result = kb.search("ＤＭ－ＬＮ－１０２ 是什麼？")  # 全形也要對得到
-    assert result.code_hits and result.passages[0].doc_id == "KB-06"
+    result = kb.search("ＷＰ－００７ 是什麼？")  # 全形也要對得到
+    assert result.code_hits and result.passages[0].doc_id == "KB-PROD-WP007"
+    # 代碼命中時，商品本身的說明書排在只是提到代號的內規／FAQ 前面
+    for code, doc_id in (("WP-009", "KB-PROD-WP009"), ("wp 023", "KB-PROD-WP023")):
+        result = kb.search(f"{code} 有什麼要注意？")
+        assert {p.doc_id for p in result.passages} == {doc_id}, result.ids
 
 
 def test_T_HN_011_unanswerable_questions_are_not_found(no_network):
