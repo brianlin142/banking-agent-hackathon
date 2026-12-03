@@ -28,3 +28,14 @@
 {"id": "G28", "question": "示範銀行有賣比特幣嗎？", "doc_id": null}
 {"id": "G29", "question": "客戶可以用信用卡紅利點數買基金嗎？", "doc_id": null}
 {"id": "G30", "question": "分行的停車場可以免費停多久？", "doc_id": null}
+{"id": "G31", "question": "D08 什麼時候要附？", "doc_id": "KB-CR-03"}
+{"id": "G32", "question": "企業授信一律要附哪些應備文件？", "doc_id": "KB-CR-03"}
+{"id": "G33", "question": "無擔保授信 500 萬以下可以由分行經理核決嗎？", "doc_id": "KB-CR-04"}
+{"id": "G34", "question": "KB-CR-04 的核決層級怎麼判斷？", "doc_id": "KB-CR-04"}
+{"id": "G35", "question": "利害關係人可以辦無擔保授信嗎？", "doc_id": "KB-CR-05"}
+{"id": "G36", "question": "同一關係人的授信總餘額上限是淨值的幾 %？", "doc_id": "KB-CR-05"}
+{"id": "G37", "question": "營運週轉金需求的公式是什麼？", "doc_id": "KB-CR-06"}
+{"id": "G38", "question": "營授比上限是多少？", "doc_id": "KB-CR-06"}
+{"id": "G39", "question": "定存單擔保品的放款成數是幾成？", "doc_id": "KB-CR-07"}
+{"id": "G40", "question": "財報營收跟 401 銷項不一致要怎麼處理？", "doc_id": "KB-CR-02"}
+{"id": "G41", "question": "家具製造業的產業平均存貨週轉天數是多少？", "doc_id": "KB-IND-01"}
