@@ -1,4 +1,4 @@
-"""T-HN-009 知識庫載入與切段（35 份財管文件）。"""
+"""T-HN-009 知識庫載入與切段（35 份財管文件＋16 份授信文件 F-52，共 51 份）。"""
 import json
 import re
 from pathlib import Path
@@ -14,6 +14,9 @@ SEPARATOR = re.compile(r"^\|[\s:\-|]+\|$")
 PASSAGE_ID = re.compile(r"KB-[A-Z]+-[A-Z]*\d{2,3}-\d{2}")
 EXPECTED_DOC_IDS = ([f"KB-POL-{i:02d}" for i in range(1, 6)] + [f"KB-PROD-WP{i:03d}" for i in range(1, 25)]
                     + ["KB-DISC-01"] + [f"KB-REG-{i:02d}" for i in range(1, 5)] + ["KB-FAQ-01"])
+# 流程 A 授信知識庫（F-52，README 13.4.1）：適用對象是企金 RM
+CREDIT_DOC_IDS = ([f"KB-CR-{i:02d}" for i in range(1, 9)] + [f"KB-IND-{i:02d}" for i in range(1, 6)]
+                  + [f"KB-REG-{i:02d}" for i in range(5, 8)])
 BRANDS = ("華南", "國泰", "富邦", "中信", "玉山", "台新", "兆豐", "第一銀", "合庫", "彰銀", "元大", "永豐")
 
 
@@ -32,13 +35,13 @@ def table_groups(text: str) -> list[list[str]]:
 
 def test_T_HN_009_documents_parse_with_front_matter():
     docs = load_documents(KB_DIR)
-    assert len(docs) == 35
-    assert sorted(d.doc_id for d in docs) == sorted(EXPECTED_DOC_IDS)
+    assert len(docs) == 51
+    assert sorted(d.doc_id for d in docs) == sorted(EXPECTED_DOC_IDS + CREDIT_DOC_IDS)
     for d in docs:
         for f in REQUIRED_FIELDS:
             assert getattr(d, f), f"{d.path} 缺 {f}"
         assert d.path.startswith(f"{d.doc_id}_"), f"{d.path} 檔名要是 <doc_id>_<名稱>.md"
-        assert d.audience == ["advisor"]
+        assert d.audience == (["rm"] if d.doc_id in CREDIT_DOC_IDS else ["advisor"])
         assert d.body.startswith("> 本文件為黑客松示範用虛構資料，與任何真實銀行無關。")
         for brand in BRANDS:
             assert brand not in d.body and brand not in d.title, f"{d.path} 出現真實品牌 {brand}"
@@ -153,3 +156,30 @@ def test_T_HN_009_policy_docs_match_policy_json():
         assert text in docs["KB-POL-03"].body, f"KB-POL-03 缺：{text}"
     for doc_id in ("KB-REG-01", "KB-REG-02", "KB-REG-03", "KB-REG-04"):
         assert "摘要非條文全文" in docs[doc_id].body and "出處" in docs[doc_id].body
+
+
+def test_T_HN_009_credit_docs_match_policy_credit():
+    """授信文件（F-52）的門檻跟 docs/plan-credit-memo.md 3.9、3.10 的 policy_credit 參數一致；法規摘要有出處。"""
+    docs = {d.doc_id: d for d in load_documents(KB_DIR)}
+    for code in [f"D{i:02d}" for i in range(1, 11)]:
+        assert f"| {code} |" in docs["KB-CR-03"].body, f"KB-CR-03 缺文件代碼 {code}"
+    expected = {
+        "KB-CR-03": ("3,000 萬元",),
+        "KB-CR-04": ("分行經理", "區域授信中心", "總行授信審議委員會"),
+        "KB-CR-05": ("500 億元", "淨值 15%（75 億元）", "淨值 5%（25 億元）", "淨值 40%（200 億元）", "淨值 10%（50 億元）",
+                     "淨值 6%（30 億元）", "淨值 2%（10 億元）", "淨值 15%（75 億元）", "1,000 萬元"),
+        "KB-CR-06": ("15%", "120%", "150%", "40%", "DSO＋DIO－DPO", "1 個月營業支出"),
+        "KB-CR-07": ("70%（0.7）", "90%（0.9）", "30%（0.3）", "8 成（0.8", "實收資本額 8,000 萬元以下",
+                     "經常僱用員工未滿 200 人", "前一年營業額 1 億元以下", "經常僱用員工未滿 100 人"),
+        "KB-CR-01": ("本授信報告由 AI 輔助產生，經 RM 審閱；內容為建議，不代表核貸決定",),
+    }
+    for doc_id, texts in expected.items():
+        for text in texts:
+            assert text in docs[doc_id].body, f"{doc_id} 缺：{text}"
+    for doc_id in ("KB-REG-05", "KB-REG-06", "KB-REG-07"):
+        body = docs[doc_id].body
+        assert "摘要非條文全文" in body and "出處" in body and "示範用摘要，以主管機關公告為準" in body
+    for doc_id in [f"KB-IND-{i:02d}" for i in range(1, 6)]:
+        body = docs[doc_id].body
+        for metric in ("流動比率", "負債比", "毛利率", "DSO", "DIO", "DPO", "展望："):
+            assert metric in body, f"{doc_id} 缺 {metric}"
