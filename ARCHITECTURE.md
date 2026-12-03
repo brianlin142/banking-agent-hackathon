@@ -24,8 +24,12 @@ FastAPI  backend/app/main.py ─────────────────
   │    │    └─ 財管工具 ──► wealth/workbench.py ──► 建議書 wealth/proposal.py（存在 session）
   │    │                      └─► 財管引擎 wealth/（分析、試算、篩選、配置、壓力測試、數字追溯、合規 R-W01～15；不經模型）
   │    │                            ◄─ WealthStore ◄─ data/wealth/*.json
+  │    │    └─ 面談工具 transcribe_meeting／summarize_meeting ──► AWS 服務閘道 backend/app/cloud/（鐵律 12）
+  │    │                      get_cloud()：S3、Transcribe、Guardrails、Comprehend 各有 aws／mock adapter
+  │    │                      mock ◄─ data/demo/fixtures/*.json；aws ──► boto3（延遲 import）
   │    ├─ 引用檢查 backend/app/kb/citations.py（回覆裡的 [KB-POL-02-03] 對這一輪搜到的段落）
   │    └─ Session（記憶體）backend/app/agent/session.py    │
+  ├─ 上傳與 AWS 狀態 API backend/app/api_cloud.py ──► 上傳暫存 /tmp/banking-agent-uploads/<session>/（cloud/uploads.py）
   └─ BankStore（記憶體）backend/app/bank/store.py ◄─ data/seed/*.json（啟動時載入）
 ```
 
@@ -36,7 +40,8 @@ FastAPI  backend/app/main.py ─────────────────
 | Agent 迴圈 | 純 Python | `backend/app/agent/` | 模型 ↔ 工具的多步迴圈、確認卡暫停與續跑、session |
 | LLM 閘道 | anthropic 2.16、boto3 1.44 | `backend/app/llm/` | 全專案唯一呼叫模型的出口；三種 provider |
 | 流程 | 純 Python | `backend/app/workflows/` | 每個流程一組工具、提示詞、範例問題；session 帶 `workflow_id` |
-| 工具 | 純 Python | `backend/app/tools/` | 註冊表＋16 個工具（流程 R：5 個帳務；流程 B：`search_bank_docs`＋10 個財管） |
+| 工具 | 純 Python | `backend/app/tools/` | 註冊表＋18 個工具（流程 R：5 個帳務；流程 B：`search_bank_docs`＋10 個財管；面談：`transcribe_meeting`、`summarize_meeting`，**還沒掛進任何流程的工具清單**） |
+| AWS 服務閘道 | boto3 1.44（只在 aws 模式延遲 import）、python-multipart 0.0.34（上傳） | `backend/app/cloud/`、`backend/app/api_cloud.py`、`data/demo/` | 所有非模型類 AWS 呼叫的唯一出口（鐵律 12）：S3 暫存、Transcribe、Guardrails、Comprehend；每個服務 aws／mock 兩種 adapter，aws 失敗有 fixture 就標「示範結果（AWS 呼叫失敗）」；服務狀態燈；上傳暫存 |
 | 財管引擎 | 純 Python（不 import 模型 SDK，T-HN-027） | `backend/app/wealth/`、`data/wealth/` | 健檢、目標試算、商品篩選、配置、壓力測試、數字追溯、合規規則 R-W01～R-W15、建議書狀態 |
 | 知識庫檢索 | 純 Python（不用外部套件） | `backend/app/kb/`、`data/kb/` | 載入 markdown 文件、切段、BM25＋代碼精確比對、RRF 融合、找不到判斷、引用檢查、黃金集評測 |
 | 假銀行資料 | JSON 檔＋記憶體 store | `data/seed/`、`backend/app/bank/` | 客戶、帳戶、交易、貸款、財報；轉帳只改記憶體 |
@@ -54,17 +59,20 @@ FastAPI  backend/app/main.py ─────────────────
 ├── backend/
 │   ├── app/
 │   │   ├── main.py, config.py          API 路由、設定
+│   │   ├── api_cloud.py                上傳與 AWS 狀態 API（APIRouter）
+│   │   ├── cloud/                      AWS 服務閘道：S3、Transcribe、Guardrails、Comprehend（aws／mock）、上傳暫存
 │   │   ├── agent/                      Agent 迴圈、提示詞、session
 │   │   ├── bank/                       假銀行資料 store
 │   │   ├── kb/                         知識庫：載入、切段、索引、檢索、引用、評測
 │   │   ├── llm/ (+ providers/)         LLM 閘道、三個 provider、流程 B 的 mock 劇本
-│   │   ├── tools/                      工具註冊表與 16 個工具
+│   │   ├── tools/                      工具註冊表與 18 個工具
 │   │   ├── wealth/                     財管引擎、建議書狀態、工具共用
 │   │   └── workflows/                  流程 R／B 的定義
-│   └── tests/ (+ fixtures/, fixtures/wealth/)  T-HN-001～006、008～028
+│   └── tests/ (+ fixtures/, fixtures/wealth/)  T-HN-001～006、008～028、030～038（032 未做）
 ├── data/seed/                          零售假資料 JSON（產生器輸出）
 ├── data/wealth/                        財管假資料 JSON（客戶、部位、商品、月報酬、規則、情境）
 ├── data/kb/ + data/kb_golden.jsonl     虛構財管文件 35 份＋檢索黃金集 30 題
+├── data/demo/fixtures/                 AWS 服務的示範結果（逐字稿、Guardrails、情緒），mock 與 aws 失敗備援用
 ├── docs/ (+ changes/, submission/)     計畫、初始化指令、變更文件、交件範本
 ├── frontend/ (+ src/, src/components/) React 前端
 └── scripts/                            產生器、檢查、部署
@@ -78,10 +86,10 @@ FastAPI  backend/app/main.py ─────────────────
 | `PROGRESS.md` | 進度紀錄、整合時的判斷、待辦 | |
 | `ARCHITECTURE.md` | 本檔：程式結構 | 由 `scripts/check_architecture.py` 檢查涵蓋率 |
 | `CLAUDE.md` | 給 Claude Code 的工作規則 | |
-| `Dockerfile` | 多階段 build：node 打包前端 → python 執行 | 映像檔帶 `data/seed`、`data/kb`、`data/wealth`（不帶黃金集與測試）；執行 `uvicorn app.main:app --port 3300`；內建 HEALTHCHECK 打 `/api/health` |
+| `Dockerfile` | 多階段 build：node 打包前端 → python 執行 | 映像檔帶 `data/seed`、`data/kb`、`data/wealth`、`data/demo`（不帶黃金集與測試）；執行 `uvicorn app.main:app --port 3300`；內建 HEALTHCHECK 打 `/api/health` |
 | `compose.yaml` | docker compose 設定 | 專案名 `banking-agent-hackathon`、服務 `app`、`127.0.0.1:${HOST_PORT:-3300}:3300`、`.env` 選用（`required: false`） |
 | `.env.example` | 環境變數欄位清單 | **只有欄位名稱沒有值**（T-HN-006 檢查） |
-| `.gitignore` | git 忽略清單 | `.env`、`.venv/`、`node_modules/`、`frontend/dist/` 等 |
+| `.gitignore` | git 忽略清單 | `.env`、`.venv/`、`node_modules/`、`frontend/dist/`、`data/cache/`（Transcribe 結果快取）、`data/private/`（不公開的檔案）等 |
 | `.dockerignore` | Docker build 忽略清單 | 確保 `.env` 不會進映像檔 |
 
 ### backend/
@@ -91,7 +99,7 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `backend/` | 後端 | 在此資料夾執行 uvicorn 與 pytest |
-| `backend/requirements.txt` | 執行時套件（固定版本） | fastapi、uvicorn、pydantic、anthropic、boto3 |
+| `backend/requirements.txt` | 執行時套件（固定版本） | fastapi、uvicorn、pydantic、python-multipart（上傳）、anthropic、boto3；註解：boto3 只能在 `llm/providers/`、`cloud/`、`scripts/aws_*.py`，anthropic 只能在 LLM 閘道 |
 | `backend/requirements-dev.txt` | 開發／測試套件 | 加上 pytest、httpx |
 | `backend/pytest.ini` | pytest 設定 | `testpaths = tests`、`pythonpath = .` |
 
@@ -103,7 +111,8 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `backend/app/` | 後端 package | |
 | `backend/app/__init__.py` | package 標記 | 空檔 |
-| `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409）；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
+| `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409）；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`app.include_router(cloud_router)` 掛上 `api_cloud.py` 的上傳與 AWS 狀態路由；`reset()` 另外呼叫 `clear_uploads()`；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
+| `backend/app/api_cloud.py` | 上傳與 AWS 狀態 API（F-31／F-32 上傳、F-35 狀態列） | `router`（APIRouter）：`POST /api/uploads`（multipart：`file`、`session_id`；回 `file_id`、`kind`、`size`、`sha256`、`url`…，不合規定 400／413）、`GET /api/uploads/{file_id}`（`FileResponse`）、`GET /api/cloud/status`、`POST /api/cloud/status/refresh`；轉出 `clear_uploads`；狀態：完成 |
 | `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`（含 `data_dir`、`kb_dir`、`static_dir`）；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
 
 ### backend/app/agent/
@@ -170,6 +179,25 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/llm/providers/mock_provider.py` | 離線劇本（鐵律 2） | `MockProvider.complete()`：`_plan()` 依關鍵字決定工具順序——有轉帳動作（`_TRANSFER_ACTION`：轉/匯＋金額、轉給…）：餘額→收款人→轉帳；問規定（`KB_KEYWORDS`）：把問題拆成子問題（`_sub_questions()`），每個子問題呼叫一次 `search_bank_docs`；支出：交易→統計；交易；餘額。一次回一個工具呼叫，全部完成後 `_compose_reply()` 整理回覆；知識庫回覆由 `_kb_reply()` 取第一段的摘要（`_snippet()`）並標 `[段落 id]`，找不到就回 `NOT_FOUND_REPLY`；使用者取消就停；工具清單有 `check_compliance`（流程 B）時改走 `mock_wealth.py`；狀態：**假模型**，完成 |
 | `backend/app/llm/providers/mock_wealth.py` | 流程 B 離線劇本（F-27） | `WealthScript.next()`：「送出」→ `submit_for_review`；「建議書／規劃／面談／健檢／準備／部位」→ 依客戶跑劇本（KYC 過期就停；教育金目標走林美華的選項劇本；其他：持有 → 健檢 → 試算 → 查文件 ×2 → 篩選 → 配置 → 壓力測試 → 寫 6 段 → 合規檢查 → 有 BLOCK 就改第二版 `WANG_PLAN_2` → 重寫 → 第 7 段說明 WARN → 再檢查）；規定類關鍵字 → `search_bank_docs` 摘錄。段落文字是模板，數字一律從工具結果取（`_dig()`），所以會通過 R-W14；狀態：**假模型**，完成 |
 
+### backend/app/cloud/
+
+這個資料夾做什麼：AWS 服務閘道（F-30，鐵律 12）。所有非模型類的 AWS 呼叫只能經過這裡；模型呼叫（含看圖）仍只經過 LLM 閘道，這裡不能出現 `converse`／`invoke_model`（T-HN-030）。設定在 `cloud/config.py` 自己讀（不改 `app/config.py`）。每個服務一個 `XxxService`（依 `service_mode()` 選 `AwsXxx` 或 `MockXxx`），aws 失敗時 `Cloud.fail()` 分類錯誤、狀態燈變紅，有這個檔案的 fixture 就回 fixture 並標 `fallback: "示範結果（AWS 呼叫失敗）"`＋`error`，沒有就丟 `CloudError`。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/cloud/` | AWS 服務閘道 | |
+| `backend/app/cloud/__init__.py` | 入口 | `Cloud`（`storage`、`transcribe`、`guardrails`、`sentiment`、`status`；`client(name)` 延遲 import boto3，測試可注入 `client_factory`；`fail()`；`status_report(refresh)`：aws 模式第一次查詢才檢查、已有真實錯誤不覆蓋；`refresh_status()`）、`StatusBoard`（每服務 `mode`、`state`：mock／unchecked／ok／error／expired／denied／not_configured、`light`：gray／green／red、`message`）、`get_cloud()`、`current_cloud()`、`set_cloud()`、`reset_cloud()`；狀態：完成 |
+| `backend/app/cloud/base.py` | 錯誤型別 | `CloudError`（`state`、`service`、`code`）、`CredentialsExpired`、`AccessDenied`、`NotConfigured`、`classify(exc, service)`（看例外類別名與錯誤代碼，不 import botocore；訊息不含憑證值）、`FALLBACK_LABEL` |
+| `backend/app/cloud/config.py` | 雲端設定 | `CloudSettings`（mode、disabled、s3_bucket、guardrail_id／version、transcribe_language、region、fixtures_dir、cache_dir、wealth_dir）、`service_mode()`（S3 關掉時 Transcribe 也是 mock）、`load_cloud_settings()`、`load_env_file()`（腳本用，只回欄位名）、`SERVICES`（s3／transcribe／guardrails／comprehend） |
+| `backend/app/cloud/fixtures.py` | 示範結果查找 | `find_fixture(dir, kind, sha256, filename, allow_default)`：sha256 → 主檔名 → （只有 mock 允許）default |
+| `backend/app/cloud/storage.py` | S3 暫存 | `AwsStorage`（`put_object`、`get_object` 讀 JSON、`delete_object`；不設任何 ACL）、`MockStorage`（記憶體）、`build_storage()` |
+| `backend/app/cloud/transcribe.py` | Transcribe（F-32） | `TranscribeService.run(upload)`：mock 回 fixture；aws 先看 `data/cache/transcribe/<sha256>.json`，沒有就 `AwsTranscribe`：上傳 `uploads/<session>/<file_id>.<ext>` → `start_transcription_job`（zh-TW、講者分離、最多 2 人、輸出同 bucket）→ 每 2 秒輪詢最多 5 分鐘 → 讀結果 → `finally` 刪音檔與結果；`parse_transcript()` 組段落 `[{speaker, start, end, text}]`；`result_for(file_id)`／`forget()`（記憶體 memo，重置時清） |
+| `backend/app/cloud/guardrail_policy.py` | Guardrail 設定（F-34） | `DENIED_TOPICS`（英文 name＋中文 label＋mock 正規表示式）、`PII_REGEXES`（身分證 `[A-Z][12]\d{8}`、銀行帳號 → ANONYMIZE）、`CONTENT_FILTERS`（prompt attack 只在 INPUT）、`PROMPT_ATTACK_PATTERNS`、`guardrail_request(region)`（`aws_setup.py` 用，Standard 層＋跨區 profile）、`load_policy()`（**禁止用語唯一來源 `data/wealth/policy.json`**，這裡不另建清單） |
+| `backend/app/cloud/guardrails.py` | Guardrails（F-34） | `GuardrailsService.check(text, source="OUTPUT"\|"INPUT")` → `{service, mode, source, action: NONE\|GUARDRAIL_INTERVENED, findings[{type, text, reason}], masked_text}`；`AwsGuardrails`：`bedrock-runtime.apply_guardrail`，`findings_from_assessments()` 整理成「哪一句、違反哪一項」；`MockGuardrails`：OUTPUT 用 `wealth.compliance.check_text()` 比對 `policy.json` 禁止用語＋拒絕主題，INPUT 偵測 prompt attack，兩者都遮蔽個資；aws 失敗改用離線規則並標 fallback |
+| `backend/app/cloud/sentiment.py` | Comprehend 情緒（F-37，P1） | `SentimentService.detect(segments, speaker, fixture_key)`：aws 用 `batch_detect_sentiment`（zh-TW、每批 25 段）；mock 用 fixture 或關鍵字粗估；回 `items` 與 `negative` |
+| `backend/app/cloud/checks.py` | 服務檢查 | `CHECKS`（sts、bedrock 模型清單、s3 `head_bucket`、transcribe `list_transcription_jobs`、guardrails `get_guardrail`、comprehend 一字 `detect_sentiment`）、`check_service()`；狀態列重新檢查與 `scripts/aws_check.py` 共用 |
+| `backend/app/cloud/uploads.py` | 上傳暫存 | `UPLOAD_ROOT=/tmp/banking-agent-uploads`；`save_upload()`（白名單 png／jpg／jpeg／pdf／mp3／m4a／wav；圖片 ≤ 3.5 MB、PDF ≤ 4 MB、音檔 ≤ 20 MB 且 wav／m4a 讀得到長度時 ≤ 5 分鐘；邊寫邊算 sha256，失敗刪半個檔）、`get_upload()`、`list_uploads()`、`public()`（不含路徑）、`clear_uploads(session_id=None)`、`UploadError(status)`；中繼資料只在記憶體 |
+
 ### backend/app/tools/
 
 這個資料夾做什麼：工具註冊表與示範工具。每個工具一個檔，定義 `TOOL = Tool(...)`，registry 自動掃描。
@@ -194,6 +222,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/tools/run_stress_test.py` | 壓力測試（F-23） | 不需確認；`wealth.stress.run_stress_test()`；結果併進方案、第 6 段資料 |
 | `backend/app/tools/write_section.py` | 寫建議書段落（F-24） | 不需確認；段落檢查 `check_section()`：Agent 寫的數字要追溯得到（R-W14）、禁用語（R-W13）、引用要是搜過的段落；不過就回錯誤不寫入；`addresses` 記這段說明了哪些 WARN；`apply_text()` 也給 PATCH 用 |
 | `backend/app/tools/check_compliance.py` | 合規檢查（F-25） | 不需確認；`run_check()` → `wealth.compliance.check_compliance()`（純程式）；檢查紀錄只增不改；有 BLOCK 時修改輪數 +1（上限 3 輪）；送 `compliance_result` 事件 |
+| `backend/app/tools/transcribe_meeting.py` | 面談錄音轉逐字稿（F-32） | 不需確認；參數 `file_id`；`get_cloud().transcribe.run()` → 回 `service="Transcribe"`、`mode`、`segments`、`speakers`、`cached`、（aws 失敗時）`fallback`／`error`；逐字稿再過 Guardrails INPUT（`input_guardrail`）；`render_for_model()` 包成 `<transcript>` 並註明是資料不是指令；錯誤轉 `BankError`；`mmss()`；**還沒掛進流程** |
+| `backend/app/tools/summarize_meeting.py` | 面談重點與 KYC 落差（F-33） | 不需確認；參數 `file_id`、選填 `customer_id`、`kyc_risk_profile`；重點：mock provider 用規則（`rule_points()`，五類各附 `[mm:ss]`），其他 provider 經 `get_gateway().complete()` 要 JSON，失敗退回規則並標 fallback；`identify_roles()` 判斷理專／客戶；`kyc_gaps()` 一律程式判斷（KYC 從 `data/wealth/clients.json` 唯讀，`risk_profile_changed` 永遠 false）；情緒經 `cloud.sentiment`；**還沒掛進流程** |
 | `backend/app/tools/submit_for_review.py` | 送出主管覆核（F-25） | **需要確認**；`describe_action()` 先跑送出關卡 `Proposal.submit_problems()`（最新檢查沒有 BLOCK、每個 WARN 有說明、檢查後沒再改、檢查的是建議方案），不過就回錯誤不跳卡；確認後狀態改 `pending_review` 並鎖定 |
 
 ### backend/app/workflows/
@@ -235,7 +265,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/` | 測試 | 在 `backend/` 跑 `.venv/bin/python -m pytest -q` |
 | `backend/tests/conftest.py` | 共用 fixture | 強制 `LLM_PROVIDER=mock`；`client`（每次重載資料、清 session）、`no_network`（封鎖 socket）、`events_of()`、`new_session(client, customer_id, workflow_id)`、`wealth_session()`（流程 B） |
 | `backend/tests/test_mock_offline.py` | T-HN-001 | 斷網下個人與企業客戶各跑一輪，至少 1 個工具呼叫並回覆 |
-| `backend/tests/test_gateway_only.py` | T-HN-002 | 掃描所有程式檔，只有 `backend/app/llm/` 能 import anthropic／boto3 等；mock 模式不會載入 SDK |
+| `backend/tests/test_gateway_only.py` | T-HN-002 | 掃描所有程式檔，只有 `backend/app/llm/` 能 import anthropic／boto3 等（boto3／botocore 另外允許 `backend/app/cloud/`、`scripts/aws_*`：`AWS_ALLOWED`）；mock 模式不會載入 SDK |
 | `backend/tests/test_confirmation.py` | T-HN-003 | 確認前與取消後資料不變；確認後才扣款；同一動作不能確認兩次；沒確認就改問 = 取消 |
 | `backend/tests/test_seed_data.py` | T-HN-004 | 同種子兩次輸出相同；repo 內 `data/seed` 與產生器一致；資料明顯是假的 |
 | `backend/tests/test_tool_registry.py` | T-HN-005 | 每個工具欄位完整；缺欄位會被 `validate_tool` 抓到 |
@@ -255,6 +285,12 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_wealth_numbers.py` | T-HN-021 | 數字抽取與追溯 |
 | `backend/tests/test_wealth_no_llm.py` | T-HN-027 | `wealth/` 不 import 模型 SDK（AST 掃描＋實際載入） |
 | `backend/tests/test_wealth_real_data.py` | T-HN-018～020（真資料） | `data/wealth/` 存在時跑 W001 整條引擎：現況 PRR 5、方案一被 R-W02／06 擋、方案二只剩 WARN |
+| `backend/tests/cloud_helpers.py` | AWS 測試共用 | `StubbedClients`（botocore Stubber 假 client，假憑證、不連網）、`streaming()`、`aws_cloud()`／`mock_cloud()`（指到 tmp 快取）、`USAGE` |
+| `backend/tests/test_cloud_gateway.py` | T-HN-030、038 | boto3 只在允許位置、cloud 沒有模型呼叫、mock 不載入 boto3；憑證過期：有 fixture 標「示範結果（AWS 呼叫失敗）」＋原因、沒有就丟錯（工具回 BankError）、狀態 API 該服務紅燈 |
+| `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變 |
+| `backend/tests/test_cloud_guardrails.py` | T-HN-034 | mock 結果對照 `guardrails_demo.json`；禁止用語只讀 `policy.json`；假身分證遮蔽；乾淨文字通過；Stubber：`GUARDRAIL_INTERVENED` 回原因；policy 符合 AWS 長度與格式限制 |
+| `backend/tests/test_cloud_scripts.py` | T-HN-035、036 | Stubber 跑 `aws_setup.py`：`PutPublicAccessBlock` 四項 true、加密、生命週期 1 天、可重複執行、程式沒有公開 ACL；`aws_check.py` 給假憑證：輸出不含憑證值、各狀態正確 |
+| `backend/tests/test_cloud_uploads.py` | T-HN-037 | 副檔名白名單、大小與長度上限、只存在暫存資料夾、重置後刪除；Stubber：Transcribe 轉完（或失敗）都 `DeleteObject`、第二次用快取 |
 | `backend/tests/test_wealth_e2e.py` | T-HN-023～026、028 | 斷網 mock：送出關卡（沒檢查／有 BLOCK／WARN 沒說明都擋；確認前狀態不變）；王建民 BLOCK → 修正 → 確認卡；陳怡君 KYC 過期不配置；林美華不推 RR3 以上；PATCH 加「保證獲利」→ BLOCK、改回 → 通過 |
 
 ### backend/tests/fixtures/
@@ -272,6 +308,8 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `data/` | 資料 | |
+| `data/demo/` | AWS 服務的示範資料（F-30） | 之後放示範錄音 `meeting_wang.m4a`、示範對帳單 `statement_wang.png`（還沒有） |
+| `data/demo/fixtures/` | 示範結果 [整批] | `transcript_meeting_wang.json`（王建民面談逐字稿 12 段，`default: true`）、`sentiment_meeting_wang.json`（客戶發言情緒）、`guardrails_demo.json`（4 個案例：禁止用語＋假身分證、拒絕主題、乾淨、注入；T-HN-034 比對 mock 結果）；格式 `{note, kind, match{filenames, sha256}, default, result}`，見 `cloud/fixtures.py` |
 | `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；30 題：27 題有答案（含商品代號題）、3 題找不到 |
 | `data/kb/` | 財管文件知識庫 [整批] | 35 份虛構文件 `KB-類別-編號_名稱.md`（內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ），只有這個資料夾會被索引。格式見第 3 節 |
 | `data/seed/` | 種子資料 [整批] | 6 個 JSON 檔（`metadata`、`customers`、`accounts`、`transactions`、`loans`、`financials`），由 `python scripts/generate_data.py`（種子 20261203）產生；可手改，但改產生器後要重跑。欄位見第 3 節 |
@@ -287,6 +325,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/初始化指令_20261203_華南黑客松_huanan-agent.md` | 第一份初始化指令（原文保留） | 文中的 huanan-agent 已改名為 banking-agent-hackathon（見 PROGRESS） |
 | `docs/plan-skeleton.md` | 骨架計畫 | F-01～F-07 與部署的步驟、設計決定 |
 | `docs/plan-wealth-proposal.md` | 財管建議書＋AWS 計畫 | 編號對照、分工、**共用規格**（商品貨架、資料欄位、財管引擎介面、合規輸入輸出） |
+| `docs/aws-setup.md` | AWS 設定步驟（F-36，給人看） | 登入、確認 Claude、看服務有沒有被擋、貼憑證、`aws_setup.py`、`aws_check.py`、憑證過期、demo 當天 |
 | `docs/plan-kb-retrieval.md` | 資料檢索計畫 | F-10～F-18 的設計決定（參考 ballast 哪些檔、找不到判斷、引用追蹤、mock 劇本）、步驟、風險 |
 
 ### docs/changes/
@@ -298,7 +337,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/changes/` | 變更文件 | |
 | `docs/changes/README變更_20261203_資料檢索.md` | 第二份變更：資料檢索 | 已整合進 README 第 2、3、5、7、8、10 節 |
 | `docs/changes/README變更_20261203_財管建議書Agent.md` | 第三份變更：題目（理專 AI 工作台、流程 B） | 已整合進 README 第 0～8、11 節；編號對照見 `docs/plan-wealth-proposal.md` 第 0 節 |
-| `docs/changes/README變更_20261203_AWS服務整合.md` | 第四份變更：AWS 服務整合 | 已整合進 README 第 2～5、8、12 節，改編為 F-30～F-40、T-HN-030～038；`cloud/` 後端進行中 |
+| `docs/changes/README變更_20261203_AWS服務整合.md` | 第四份變更：AWS 服務整合 | 已整合進 README 第 2～5、8、12 節，改編為 F-30～F-40、T-HN-030～038；`cloud/` 後端（F-30、F-32～F-37 的閘道與工具、F-36 腳本）完成，F-31 看圖、前端、流程接點未做 |
 
 ### docs/submission/
 
@@ -310,6 +349,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/submission/demo-script.md` | Demo 腳本草稿 | 範本＋備援計畫 |
 | `docs/submission/pitch-outline.md` | Pitch 一頁大綱 | 範本 |
 | `docs/submission/video-storyboard.md` | 影片分鏡 | 範本 |
+| `docs/submission/meeting-script.md` | 面談錄音台詞（F-32） | 周理專與王建民（虛構）12 段，跟 `transcript_meeting_wang.json` 一致；錄音注意事項 |
 
 ### frontend/
 
@@ -366,6 +406,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `scripts/` | 腳本 | |
 | `scripts/generate_data.py` | 產生假資料（F-04） | `build(seed)`、`write(data, out)`；參數 `--seed`、`--out`；期間 2026-06-01～2026-11-30；個人 20、企業 10 |
 | `scripts/generate_wealth_data.py` | 產生財管假資料（F-20） | 參數 `--seed`、`--out`；輸出 `data/wealth/` 7 個 JSON（模擬月報酬，非真實市場） |
+| `scripts/aws_setup.py` | 建 AWS 資源（F-36） | `ensure_bucket()`（沿用 `S3_BUCKET` 或同前綴，沒有才建 `banking-agent-hackathon-<帳號後 6 碼>-<隨機 4 碼>`，BucketOwnerEnforced）、`secure_bucket()`（封鎖公開存取四項、SSE-S3、生命週期 1 天）、`ensure_guardrail()`（依 `guardrail_policy` 建或更新、等 READY、發布版本）；印出要填的 `.env` 欄位；不印憑證 |
+| `scripts/aws_check.py` | 檢查 AWS 服務（F-36） | `run_checks()` 用 `cloud/checks.py`；印「服務｜可用／被擋／未設定／憑證過期｜說明」；憑證不對就不再試其他服務；**絕不印憑證值**（T-HN-036） |
 | `scripts/check_architecture.py` | T-HN-008 | 檢查本檔「目錄地圖」涵蓋所有 git 追蹤的檔案與資料夾 |
 | `scripts/run_checks.sh` | 本機一次跑完檢查 | check_architecture＋pytest＋`eval_kb.py` 的最後一行（recall@5） |
 | `scripts/eval_kb.py` | 檢索評測（F-15） | 跑 `data/kb_golden.jsonl`，逐題印出命中段落與 recall@5、找不到題答對數 |
@@ -422,6 +464,15 @@ FastAPI  backend/app/main.py ─────────────────
 | `data/wealth/*.json` | `wealth/store.WealthStore` ← `get_wealth_store()` ← 財管工具、`main.py` 的 `/api/wealth/*`、`wealth/workbench.py`；欄位見 `docs/plan-wealth-proposal.md` 第 2 節 | 不寫（唯讀） |
 | `data/kb/*.md` | `kb/loader.load_documents()` ← `kb/search._default_kb()` ← `main.py`（啟動）、`tools/search_bank_docs.py`；`scripts/eval_kb.py`；測試 | 不寫 |
 
+**上傳與 AWS 相關的暫存**（都不進 git）：
+
+| 位置 | 內容 | 誰寫、誰刪 |
+|---|---|---|
+| `/tmp/banking-agent-uploads/<session_id>/<file_id>.<ext>` | 理專上傳的圖片／PDF／音檔 | `cloud/uploads.save_upload()` 寫；`clear_uploads()`（`POST /api/reset`）刪；中繼資料（檔名、sha256、大小）只在記憶體 |
+| `data/cache/transcribe/<sha256>.json` | aws 模式的 Transcribe 結果 `{sha256, language, segments, created_at}` | `cloud/transcribe.py` 寫與讀；不會自動刪（`.gitignore`） |
+| S3 `uploads/<session>/<file_id>.<ext>`、`transcripts/<session>/<job>.json` | Transcribe 的輸入與輸出 | `AwsTranscribe` 用完立刻刪；bucket 生命週期 1 天兜底 |
+| `data/demo/fixtures/*.json` | 示範結果 | 手寫，只讀 |
+
 **刻意不存的資料**：對話紀錄、轉帳結果、待確認動作、建議書（`session.proposal`）與合規檢查紀錄都不寫檔、不進資料庫——重啟容器或按「重置 Demo」（`POST /api/reset`）就回到種子狀態，讓 demo 可以重複跑。也不存任何模型金鑰或使用者輸入的個資。
 
 ## 4. 流程
@@ -464,7 +515,7 @@ FastAPI  backend/app/main.py ─────────────────
 ### 4.4 切換示範客戶／重置
 
 - 切換：`CustomerBar` 下拉 → `App.switchCustomer()` → 建新 session（舊 session 留在記憶體不再使用）。
-- 重置：`CustomerBar`「重置 Demo」→ `POST /api/reset` → `store.reload()`＋`sessions.clear()` → 前端重建 session。
+- 重置：`CustomerBar`「重置 Demo」→ `POST /api/reset` → `store.reload()`＋`sessions.clear()`＋`clear_uploads()`（刪上傳暫存檔與逐字稿 memo）→ 前端重建 session。
 
 ### 4.5 背景工作
 
@@ -486,6 +537,13 @@ FastAPI  backend/app/main.py ─────────────────
 5. `write_section`：段落檢查（數字追溯、禁用語、引用）不過就回錯誤，Agent 改寫。`check_compliance`：`Proposal.compliance_input()` → `wealth.compliance.check_compliance()` → 紀錄只增不改 → `compliance_result` 事件 → `CompliancePanel`。有 BLOCK：Agent 改方案（`build_allocation` 新方案成為建議方案）後重檢。
 6. 「送出覆核」→ `submit_for_review.describe_action()` 跑 `submit_problems()`；通過才跳確認卡 → 確認後 `status=pending_review`、鎖定。
 7. 理專在建議書分頁改段落 → `PATCH /api/proposals/{id}/sections/{sid}` → `apply_text(..., "advisor")` → 自動重跑合規檢查 → 回傳新的建議書與檢查結果。
+
+### 4.8 上傳面談錄音 → 逐字稿 → 面談紀錄（F-32、F-33，後端完成、前端與流程接點未做）
+
+1. 前端 `POST /api/uploads`（multipart `file`＋`session_id`）→ `api_cloud.upload_file()` → `cloud/uploads.save_upload()`：檢查副檔名、大小、長度 → 存到 `/tmp/banking-agent-uploads/<session>/` → 回 `file_id`。
+2. Agent 呼叫 `transcribe_meeting(file_id)` → `get_cloud().transcribe.run()`：mock 讀 `data/demo/fixtures/` 的逐字稿；aws 先看快取，沒有就 S3 上傳 → Transcribe → 輪詢 → 讀結果 → 刪 S3 檔 → 寫快取。失敗：`Cloud.fail()` 讓狀態燈變紅，有 fixture 回 fixture 並標 fallback，沒有就 `CloudError` → 工具丟 `BankError` → `tool_result` 錯誤。逐字稿再過 `guardrails.check(text, "INPUT")`。
+3. Agent 呼叫 `summarize_meeting(file_id)` → 取 memo 裡的逐字稿 → `identify_roles()` → 重點（mock 規則／其他經 LLM 閘道）→ `kyc_gaps()`（讀 `data/wealth/clients.json`，不改）→ `cloud.sentiment.detect()`。
+4. 狀態列：`GET /api/cloud/status` → `Cloud.status_report()`；`POST /api/cloud/status/refresh` → `refresh_status()` → `cloud/checks.check_service()`（只在 aws 模式連 AWS）。
 
 ## 5. 設定與外部服務
 
@@ -516,12 +574,22 @@ FastAPI  backend/app/main.py ─────────────────
 | `BEDROCK_EMBED_MODEL_ID` | Bedrock embedding 模型 ID（F-16，選填；沒填 = 只用兩路召回） | `config.py` → `bedrock_provider.embed()` |
 | `STATIC_DIR` | 前端 build 位置；沒填 = `frontend/dist` | `config.py` |
 | `DEPLOY_HOST`、`REPO_URL` | 覆寫部署目標 | `scripts/deploy_remote.sh` |
+| `CLOUD_MODE` | `mock`／`aws`；沒填（或寫錯）= `mock` | `cloud/config.py` → `get_cloud()` |
+| `CLOUD_DISABLE` | 逗號分隔，強制用示範模式的服務（`s3`、`transcribe`、`guardrails`、`comprehend`） | `cloud/config.py` |
+| `S3_BUCKET` | `aws_setup.py` 建的私有 bucket | `cloud/config.py` → `storage.py`、`transcribe.py`、`checks.py` |
+| `BEDROCK_GUARDRAIL_ID`、`BEDROCK_GUARDRAIL_VERSION` | `aws_setup.py` 建的 Guardrail（版本沒填 = DRAFT） | `cloud/config.py` → `guardrails.py`、`checks.py` |
+| `TRANSCRIBE_LANGUAGE` | Transcribe 語言；沒填 = `zh-TW` | `cloud/config.py` |
+| `WEALTH_DIR` | 財管資料位置；沒填 = `data/wealth` | `wealth/store.py`；`cloud/config.py`（Guardrails mock 讀 `policy.json`、面談工具讀 `clients.json`） |
 
 ### 外部服務
 
 | 服務 | 用途 | 備註 |
 |---|---|---|
 | AWS Bedrock（bedrock-runtime Converse API） | `LLM_PROVIDER=bedrock` 的模型 | Workshop 帳號到 12/4 21:00；只呼叫 API，不建立任何公開資源 |
+| Amazon S3（私有 bucket） | Transcribe 暫存 | `CLOUD_MODE=aws`；`cloud/storage.py`；bucket 由 `aws_setup.py` 建（封鎖公開、1 天刪除）；**尚未實測** |
+| Amazon Transcribe（批次） | 面談逐字稿 | `cloud/transcribe.py`；zh-TW、講者分離；**尚未實測**（實機 C） |
+| Bedrock Guardrails（`ApplyGuardrail`） | 合規第二層、注入偵測 | `cloud/guardrails.py`；Guardrail 由 `aws_setup.py` 建；**尚未實測**（實機 D） |
+| Amazon Comprehend | 面談情緒（P1） | `cloud/sentiment.py`；**尚未實測** |
 | Anthropic API | `LLM_PROVIDER=anthropic` 的備用模型 | 使用 beta `server-side-fallback-2026-07-01` |
 | GitHub | `brianlin142/banking-agent-hackathon`（公開） | 伺服器用 https clone |
 | Cloudflare Tunnel＋Access | `https://banking-agent.brianbrooks.dev` → `http://127.0.0.1:3300`，Access policy `banking-agent-team` | 由林峻丞在 Cloudflare 設定，程式不碰 |
@@ -540,13 +608,13 @@ FastAPI  backend/app/main.py ─────────────────
 | 3. 動作要確認 | `backend/app/agent/loop.py` 的 `_loop()`（需要確認的工具不執行）與 `resume()`；`tools/registry.py` 的 `validate_tool()`（需要確認的工具必須有 `describe_action`）；`backend/tests/test_confirmation.py`（T-HN-003） |
 | 4. 不放金鑰與真實個資 | `.gitignore`、`.dockerignore`；`scripts/generate_data.py`（虛構標記）；`backend/tests/test_no_secrets.py`（T-HN-006）、`test_seed_data.py::test_T_HN_004_data_is_obviously_fake` |
 | 5. 伺服器部署不動其他服務 | `compose.yaml`（專案名、只綁 127.0.0.1）；`scripts/deploy.sh`（固定 `-p banking-agent-hackathon`、port 檢查、不 prune）；`scripts/check_server_isolation.sh`（T-HN-007） |
-| 6. AWS 不建立公開資源 | 程式只呼叫 `bedrock-runtime.converse`（`bedrock_provider.py`），沒有任何建立資源的程式碼；人工遵守 |
+| 6. AWS 不建立公開資源 | 唯一建立資源的程式是 `scripts/aws_setup.py`（私有 bucket：封鎖公開四項、1 天刪除；Guardrail）；`backend/tests/test_cloud_scripts.py`（T-HN-035：Stubber 驗證 `PutPublicAccessBlock` 與生命週期、程式沒有公開 ACL）；其他人工遵守 |
 | 7. 規定類問題只根據文件回答、標出處 | `backend/app/agent/prompts.py`（規則原句）；`backend/app/tools/search_bank_docs.py` 的 `render_for_model()`（包成資料、跳脫標籤）；`backend/app/kb/citations.py` 的 `validate_citations()`＋`loop._message()`（回覆的出處必須是這一輪搜到的）；前端 `CitedText` 標出無效出處；`backend/tests/test_citations.py`（T-HN-013）、`test_kb_injection.py`（T-HN-014）、`test_kb_mock_e2e.py`（T-HN-012） |
 | 8. 建議書數字都來自工具結果 | `wealth/numbers.py`＋`tools/write_section.py` 的 `check_section()`（Agent 寫的段落有追溯不到的數字就拒寫）；`wealth/compliance.py` R-W14；`test_wealth_numbers.py`（T-HN-021） |
 | 9. 合規檢查是純程式、有 BLOCK 不能送出 | `wealth/compliance.py`（不 import 模型，`test_wealth_no_llm.py` T-HN-027）；`Proposal.submit_problems()`＋`submit_for_review.describe_action()`；`test_wealth_e2e.py`（T-HN-023） |
 | 10. AI 不直接面對客戶、經理專確認 | `submit_for_review` 需要確認；`Proposal.cover_text()` 的 AI 聲明（R-W11 檢查）；流程 B 的使用者是理專（`user_role="advisor"`） |
 | 11. 不誘導改 KYC、不建議借款投資、不用保證獲利類用語 | `workflows/wealth_proposal.py` 提示詞；`wealth/compliance.py` 的 `check_text()`（`policy.json` `banned_phrases`）與借款資金規則；`write_section` 段落檢查；`test_wealth_compliance.py`（T-HN-020、022）、`test_wealth_e2e.py::test_T_HN_028_patch_rechecks` |
-| 12. 非模型 AWS 呼叫只經過 `backend/app/cloud/` | `cloud/` 進行中（W4，尚未合併） |
+| 12. 非模型 AWS 呼叫只經過 `backend/app/cloud/` | `backend/app/cloud/__init__.py` 的 `get_cloud()`（唯一入口，boto3 延遲 import）；`backend/tests/test_cloud_gateway.py`（T-HN-030：boto3 只在允許位置、cloud 沒有模型呼叫；T-HN-038：失敗看得出來）、`test_cloud_meeting.py`（T-HN-031：mock 離線、不載入 boto3）、`test_gateway_only.py` 的 `AWS_ALLOWED` |
 
 ## 7. 測試與評測
 
@@ -575,6 +643,11 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_wealth_e2e.py` | T-HN-023～026、T-HN-028 |
 | `backend/tests/test_wealth_no_llm.py` | T-HN-027 |
 | `backend/tests/test_wealth_real_data.py` | T-HN-018～020（真資料整條引擎） |
+| `backend/tests/test_cloud_gateway.py` | T-HN-030、T-HN-038 |
+| `backend/tests/test_cloud_meeting.py` | T-HN-031（錄音這一半）、T-HN-033 |
+| `backend/tests/test_cloud_guardrails.py` | T-HN-034 |
+| `backend/tests/test_cloud_scripts.py` | T-HN-035、T-HN-036 |
+| `backend/tests/test_cloud_uploads.py` | T-HN-037 |
 | `scripts/eval_kb.py` | 檢索黃金集 recall@5（`run_checks.sh` 會跑） |
 
 本機怎麼跑：

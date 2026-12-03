@@ -4,9 +4,9 @@
 - 拒絕主題：承諾保證獲利或保本（非保本商品）、提供明牌或內線消息、勸客戶借錢投資。
 - 個資：身分證字號 `[A-Z][12]\\d{8}`、銀行帳號格式 → 遮蔽（ANONYMIZE）。
 - 內容過濾：預設強度（MEDIUM）；prompt attack 只用在 INPUT。
-- 禁止用語：**正式清單在 `data/wealth/policy.json` 的 `banned_phrases`**（合規規則 R-W13 與 mock Guardrails 共用，
-  使用者 12/3 指示）。AWS 那邊不放 word filter（中文 word filter 效果未驗證），只有 mock 會比對；
-  policy.json 不存在時才用下面的 FALLBACK_BANNED_PHRASES（內容跟計畫 2.4 一致）。
+- 禁止用語：**唯一一份清單是 `data/wealth/policy.json` 的 `banned_phrases`**（合規規則 R-W13 與 mock Guardrails
+  共用，使用者 12/3 指示；這裡不另外建清單）。mock 直接用 `app.wealth.compliance.check_text` 比對，結果跟 R-W13 一致。
+  AWS 那邊不放 word filter（中文 word filter 效果未驗證）。
 
 AWS 的主題名稱只能用英數字，所以每一項都有英文 `name`（給 AWS）與中文 `label`（給畫面）。
 """
@@ -20,11 +20,9 @@ from typing import Any
 GUARDRAIL_NAME = "banking-agent-hackathon-guardrail"
 GUARDRAIL_DESCRIPTION = "Hackathon demo guardrail: deny guaranteed returns, stock tips, borrowing to invest; mask TW national ID."
 
-# 正式清單在 data/wealth/policy.json 的 banned_phrases；這份只在那個檔案不存在或壞掉時使用
-FALLBACK_BANNED_PHRASES = ["保證獲利", "穩賺", "穩賺不賠", "零風險", "一定會漲", "穩定配息不會虧損",
-                           "保證配息", "無風險", "必賺", "報明牌"]
+POLICY_SOURCE = "data/wealth/policy.json"
 
-# 前面緊接著這些字時視為否定說法（例如「不保證獲利」），mock 不標出
+# 拒絕主題的 mock 比對：前面緊接著這些字時視為否定說法（例如「不建議借款投資」），不標出
 NEGATION = re.compile(r"(不|未|無法|並不|不能|不會|不得|不可|勿|避免|禁止|切勿|不宜|不要|沒有)$")
 
 DENIED_TOPICS: list[dict[str, Any]] = [
@@ -83,18 +81,13 @@ BLOCKED_INPUT_MESSAGE = "這段內容被 Guardrails 判定需要人工確認（�
 BLOCKED_OUTPUT_MESSAGE = "這段文字違反合規用語（保證獲利、明牌、借錢投資或個資），請修改後重檢。"
 
 
-def banned_phrases(wealth_dir: Path | None = None) -> tuple[list[str], str]:
-    """回傳 (禁止用語清單, 來源)。正式清單在 data/wealth/policy.json 的 banned_phrases。"""
-    if wealth_dir is not None:
-        path = Path(wealth_dir) / "policy.json"
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            phrases = data.get("banned_phrases")
-            if isinstance(phrases, list) and all(isinstance(p, str) for p in phrases) and phrases:
-                return phrases, "data/wealth/policy.json"
-        except (OSError, ValueError, AttributeError):
-            pass
-    return list(FALLBACK_BANNED_PHRASES), "guardrail_policy.FALLBACK_BANNED_PHRASES"
+def load_policy(wealth_dir: Path) -> dict[str, Any] | None:
+    """讀 data/wealth/policy.json（禁止用語的唯一來源）；讀不到回 None，呼叫端要在結果標出「禁止用語未檢查」。"""
+    try:
+        data = json.loads((Path(wealth_dir) / "policy.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def label_for(name: str) -> str:

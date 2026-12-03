@@ -107,7 +107,9 @@ class Cloud:
 
     def status_report(self, refresh: bool = False) -> dict[str, Any]:
         """GET /api/cloud/status：aws 模式第一次查詢時檢查一次（啟動不連線，避免拖慢或讓離線測試連網）。"""
-        if refresh or (self.status.checked_at is None and self.settings.mode == "aws"):
+        never_checked = self.status.checked_at is None and self.settings.mode == "aws" and all(
+            s["state"] in ("unchecked", "mock") for s in self.status.snapshot())
+        if refresh or never_checked:  # 已經有真實呼叫的結果（例如憑證過期）就不要自動蓋掉
             self.refresh_status()
         return {"mode": self.settings.mode, "region": self.settings.region if self.settings.mode == "aws" else "",
                 "disabled": sorted(self.settings.disabled), "checked_at": self.status.checked_at,

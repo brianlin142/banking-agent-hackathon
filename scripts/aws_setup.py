@@ -44,7 +44,7 @@ def _error_code(exc: BaseException) -> str:
 
 
 def ensure_bucket(s3: Any, account_id: str, region: str, wanted: str = "",
-                  random4: Callable[[], str] = _random4) -> tuple[str, bool]:
+                  random4: Callable[[], str] | None = None) -> tuple[str, bool]:
     """回傳 (bucket 名稱, 是否新建)。先沿用 .env 的 S3_BUCKET，再找同前綴的，都沒有才新建。"""
     if wanted:
         try:
@@ -57,7 +57,7 @@ def ensure_bucket(s3: Any, account_id: str, region: str, wanted: str = "",
     for b in s3.list_buckets().get("Buckets", []):
         if b.get("Name", "").startswith(prefix):
             return b["Name"], False
-    name = prefix + random4()
+    name = prefix + (random4 or _random4)()
     params: dict[str, Any] = {"Bucket": name, "ObjectOwnership": "BucketOwnerEnforced"}
     if region != "us-east-1":
         params["CreateBucketConfiguration"] = {"LocationConstraint": region}

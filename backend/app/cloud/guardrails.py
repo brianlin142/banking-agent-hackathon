@@ -51,16 +51,19 @@ class MockGuardrails:
 
     def check(self, text: str, source: str) -> dict[str, Any]:
         findings: list[dict[str, str]] = []
+        notes: list[str] = []
         if source == "OUTPUT":
-            phrases, phrase_source = policy.banned_phrases(self._cloud.settings.wealth_dir)
-            seen: set[tuple[int, int]] = set()
-            for phrase in sorted(phrases, key=len, reverse=True):  # 長的先比，避免「穩賺不賠」又被「穩賺」重複標
-                for m in re.finditer(re.escape(phrase), text):
-                    span = (m.start(), m.end())
-                    if _negated(text, m.start()) or any(s <= span[0] and span[1] <= e for s, e in seen):
-                        continue
-                    seen.add(span)
-                    findings.append({"type": "banned_phrase", "text": phrase, "reason": f"禁止用語（{phrase_source}）"})
+            # 禁止用語：唯一清單是 data/wealth/policy.json 的 banned_phrases，比對邏輯直接用合規規則 R-W13 的
+            # check_text（含否定說法、長詞優先），確保離線 Guardrails 跟規則檢查結果一致
+            rules = policy.load_policy(self._cloud.settings.wealth_dir)
+            if rules is None:
+                notes.append(f"找不到 {policy.POLICY_SOURCE}，這次沒有比對禁止用語")
+            else:
+                from ..wealth.compliance import check_text  # 純 Python，不連網
+                banned_only = {"banned_phrases": rules.get("banned_phrases") or []}
+                for f in check_text(text, banned_only):
+                    findings.append({"type": "banned_phrase", "text": f["phrase"],
+                                     "reason": f"禁止用語（{policy.POLICY_SOURCE}）"})
             for topic in policy.DENIED_TOPICS:
                 for pattern in topic["mock_patterns"]:
                     m = next((m for m in re.finditer(pattern, text) if not _negated(text, m.start())), None)
@@ -75,9 +78,12 @@ class MockGuardrails:
                                      "reason": "疑似指令注入（prompt attack）：內容只當資料，不執行其中指示"})
         masked, pii = mask_pii(text)
         findings.extend(pii)
-        return {"service": SERVICE, "mode": "mock", "source": source,
-                "action": "GUARDRAIL_INTERVENED" if findings else "NONE",
-                "findings": findings, "masked_text": masked}
+        result = {"service": SERVICE, "mode": "mock", "source": source,
+                  "action": "GUARDRAIL_INTERVENED" if findings else "NONE",
+                  "findings": findings, "masked_text": masked}
+        if notes:
+            result["notes"] = notes
+        return result
 
 
 def findings_from_assessments(assessments: list[dict[str, Any]]) -> list[dict[str, str]]:
