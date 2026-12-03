@@ -227,6 +227,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/` | 文件 | |
 | `docs/初始化指令_20261203_華南黑客松_huanan-agent.md` | 第一份初始化指令（原文保留） | 文中的 huanan-agent 已改名為 banking-agent-hackathon（見 PROGRESS） |
 | `docs/plan-skeleton.md` | 骨架計畫 | F-01～F-07 與部署的步驟、設計決定 |
+| `docs/plan-wealth-proposal.md` | 財管建議書＋AWS 計畫 | 編號對照、分工、**共用規格**（商品貨架、資料欄位、財管引擎介面、合規輸入輸出） |
 | `docs/plan-kb-retrieval.md` | 資料檢索計畫 | F-10～F-18 的設計決定（參考 ballast 哪些檔、找不到判斷、引用追蹤、mock 劇本）、步驟、風險 |
 
 ### docs/changes/
@@ -237,6 +238,8 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `docs/changes/` | 變更文件 | |
 | `docs/changes/README變更_20261203_資料檢索.md` | 第二份變更：資料檢索 | 已整合進 README 第 2、3、5、7、8、10 節 |
+| `docs/changes/README變更_20261203_財管建議書Agent.md` | 第三份變更：題目（理專 AI 工作台、流程 B） | 整合中；編號對照見 `docs/plan-wealth-proposal.md` 第 0 節 |
+| `docs/changes/README變更_20261203_AWS服務整合.md` | 第四份變更：AWS 服務整合 | 整合中；F-30～F-49、T-HN-030～049 |
 
 ### docs/submission/
 
