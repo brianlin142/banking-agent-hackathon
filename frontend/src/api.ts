@@ -7,6 +7,9 @@ import type {
   KBDocDetail,
   KBDocSummary,
   AuditEntry,
+  CreditCase,
+  CreditQueueRow,
+  ReviewQuestion,
   Proposal,
   ReviewRow,
   UploadInfo,
@@ -35,8 +38,24 @@ export const api = {
     }).then((r) => json<{ session_id: string; workflow_id: string }>(r)),
   workflows: () => fetch("/api/workflows").then((r) => json<Workflow[]>(r)),
   wealthClients: () => fetch("/api/wealth/clients").then((r) => json<WealthClient[]>(r)),
-  patchSection: (proposalId: string, sectionId: string, text: string) =>
-    fetch(`/api/proposals/${encodeURIComponent(proposalId)}/sections/${encodeURIComponent(sectionId)}`, {
+  creditCases: () => fetch("/api/credit/cases").then((r) => json<CreditCase[]>(r)),
+  creditAnswer: (reportId: string, questionId: string, answer: string) =>
+    fetch(`/api/credit/reports/${encodeURIComponent(reportId)}/review/${encodeURIComponent(questionId)}/answer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answer }),
+    }).then((r) => json<{ question: ReviewQuestion; compliance: ComplianceResult | null; proposal: Proposal }>(r)),
+  creditQueue: () => fetch("/api/credit/queue").then((r) => json<CreditQueueRow[]>(r)),
+  creditReport: (reportId: string) => fetch(`/api/credit/reports/${encodeURIComponent(reportId)}`).then((r) => json<Proposal>(r)),
+  creditDecision: (reportId: string, decision: "approve" | "conditional" | "return", comment: string, conditions: string[]) =>
+    fetch(`/api/credit/reports/${encodeURIComponent(reportId)}/decision`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision, comment, conditions }),
+    }).then((r) => json<{ proposal: Proposal; audit: AuditEntry[] }>(r)),
+  creditAudit: (reportId: string) => fetch(`/api/credit/reports/${encodeURIComponent(reportId)}/audit`).then((r) => json<AuditEntry[]>(r)),
+  patchSection: (proposalId: string, sectionId: string, text: string, kind?: string) =>
+    fetch(`${kind === "credit" ? "/api/credit/reports/" : "/api/proposals/"}${encodeURIComponent(proposalId)}/sections/${encodeURIComponent(sectionId)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),

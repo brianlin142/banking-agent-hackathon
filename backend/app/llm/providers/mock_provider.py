@@ -219,6 +219,11 @@ def _vision_reply(messages: list[Message]) -> LLMResponse | None:
                        provider="mock", model="mock-vision-fixture")
 
 
+def _is_reviewer(system: str) -> bool:
+    from ...workflows.credit_memo.reviewer_prompt import MARKER
+    return MARKER in (system or "")
+
+
 class MockProvider:
     name = "mock"
     model = "mock-script-v1"
@@ -227,6 +232,14 @@ class MockProvider:
         vision = _vision_reply(messages) if not tools else None
         if vision is not None:  # F-31：沒有工具、訊息裡有圖片／PDF → 回對帳單 fixture（離線）
             return vision
+        if not tools and _is_reviewer(system):  # 流程 A 的 AI 審查員（F-64）：規則產生題目
+            from .mock_credit import reviewer_reply
+            review = reviewer_reply(messages)
+            if review is not None:
+                return review
+        if any(t.name == "check_credit_compliance" for t in tools):  # 流程 A（F-68）走授信劇本
+            from .mock_credit import complete as credit_complete
+            return credit_complete(system, messages, tools)
         if any(t.name == "check_compliance" for t in tools):  # 流程 B（F-19、F-27）走財管劇本
             from .mock_wealth import complete as wealth_complete
             return wealth_complete(system, messages, tools)

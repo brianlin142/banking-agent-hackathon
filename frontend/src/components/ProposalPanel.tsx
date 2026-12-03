@@ -20,7 +20,7 @@ function SectionView({ s, proposal, onOpenCitation, onChanged, readOnly }: {
   const save = async () => {
     setSaving(true);
     try {
-      const r = await api.patchSection(proposal.proposal_id, s.section_id, draft);
+      const r = await api.patchSection(proposal.proposal_id, s.section_id, draft, proposal.kind);
       const c = r.compliance;
       const msg = c ? `已重新檢查：BLOCK ${c.block_count}、WARN ${c.warn_count}` : "已儲存";
       onChanged(r.proposal, r.section.problems.length ? `${msg}；這段有問題：${r.section.problems.map((p) => p.message).join("；")}` : msg);
@@ -82,8 +82,11 @@ function SectionView({ s, proposal, onOpenCitation, onChanged, readOnly }: {
 // 匯出 PDF（瀏覽器列印）：頁首客戶與文件編號、頁尾警語與頁碼，用 @page 邊距區塊（每頁都會印）
 const cssText = (s: string) => `"${s.replace(/["\\\n]/g, " ")}"`;
 function printPageStyle(p: Proposal): string {
-  const head = `示範銀行 投資建議書・${p.client_name}・文件編號 ${p.proposal_id}・${p.status_label}`;
-  const foot = "本建議書由 AI 輔助產生，經理財專員審閱。投資有風險，過去績效不代表未來表現。資料皆為虛構的示範資料。";
+  const credit = p.kind === "credit";
+  const head = `示範銀行 ${credit ? "授信報告" : "投資建議書"}・${p.client_name}・文件編號 ${p.proposal_id}・${p.status_label}`;
+  const foot = credit
+    ? "本授信報告由 AI 輔助產生，經 RM 審閱；內容為建議，不代表核貸決定。資料皆為虛構的模擬資料。"
+    : "本建議書由 AI 輔助產生，經理財專員審閱。投資有風險，過去績效不代表未來表現。資料皆為虛構的示範資料。";
   return `@page { @top-left { content: ${cssText(head)}; font-size: 9pt; color: #444; }
     @bottom-left { content: ${cssText(foot)}; font-size: 8pt; color: #666; } }`;
 }
@@ -101,7 +104,26 @@ function printClientVersion(p: Proposal) {
   window.print();
 }
 
+function CreditNote({ proposal }: { proposal: Proposal }) {
+  const r = proposal.review as Proposal["review"] & { conditions?: string[] };
+  const when = r.reviewed_at?.replace("T", " ");
+  if (proposal.status === "returned")
+    return <div className="review-note review-returned"><b>審查部退件</b>（{r.reviewer}，{when}）：{r.comment}</div>;
+  if (proposal.status === "approved")
+    return <div className="review-note review-approved"><b>審查部核准</b>（{r.reviewer}，{when}）{r.comment ? `：${r.comment}` : ""}</div>;
+  if (proposal.status === "conditional")
+    return (
+      <div className="review-note review-approved">
+        <b>審查部附條件核准</b>（{r.reviewer}，{when}）：{(r.conditions ?? []).join("；")}
+      </div>
+    );
+  if (proposal.status === "pending_review")
+    return <div className="review-note">已送審查部（{r.submitted_at?.replace("T", " ")}），等待審查部決定；報告已鎖定。</div>;
+  return null;
+}
+
 function ReviewNote({ proposal }: { proposal: Proposal }) {
+  if (proposal.kind === "credit") return <CreditNote proposal={proposal} />;
   const r = proposal.review;
   if (proposal.status === "returned")
     return (
@@ -121,13 +143,15 @@ function ReviewNote({ proposal }: { proposal: Proposal }) {
   return null;
 }
 
-export function ProposalPanel({ proposal, onOpenCitation, onChanged, readOnly }: {
+export function ProposalPanel({ proposal, onOpenCitation, onChanged, readOnly,
+  emptyText = "還沒有建議書。選一位客戶，請 Agent「幫我準備這位客戶下週面談的建議書」。" }: {
   readOnly?: boolean;
+  emptyText?: string;
   proposal: Proposal | null;
   onOpenCitation: (c: Citation) => void;
   onChanged: (p: Proposal, msg: string) => void;
 }) {
-  if (!proposal) return <div className="panel-pad muted">還沒有建議書。選一位客戶，請 Agent「幫我準備這位客戶下週面談的建議書」。</div>;
+  if (!proposal) return <div className="panel-pad muted">{emptyText}</div>;
   const latest = proposal.compliance_history[proposal.compliance_history.length - 1];
   return (
     <div className="panel-pad proposal">

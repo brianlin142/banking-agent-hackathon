@@ -156,6 +156,8 @@ export interface ComplianceResult {
   checked_at?: string;
   plan_id: string;
   round: number;
+  case_id?: string; // 流程 A（授信）才有
+  trigger?: string; // 流程 A：RM 在畫面上改段落或回覆審查員後自動重檢
   results: RuleResult[];
   block_count: number;
   warn_count: number;
@@ -193,6 +195,53 @@ export interface Proposal {
   citations: Record<string, KBPassage>;
   review: ReviewInfo;
   review_history: ReviewInfo[];
+  /** 流程 A 的授信報告（F-63）才有：kind = "credit" */
+  kind?: string;
+  case_id?: string;
+  review_questions?: ReviewQuestion[];
+  case_override?: Record<string, unknown>;
+}
+
+/** 流程 A：AI 審查員的一題（F-64）；answer 只能由 RM 透過 API 回覆 */
+export interface ReviewQuestion {
+  question_id: string;
+  severity: "high" | "medium" | "low";
+  section_id: string;
+  question: string;
+  evidence: { label: string; value: unknown }[];
+  answer?: string | null;
+  answered_at?: string | null;
+}
+
+/** 流程 A：授信案件清單的一列（F-50） */
+export interface CreditCase {
+  case_id: string;
+  customer_id: string;
+  borrower_name: string;
+  requested_amount: number;
+  facility_type: string;
+  purpose_text: string;
+  secured: boolean;
+  status: string;
+  status_label: string;
+  flag_count: number | null;
+  interested_party: boolean;
+}
+
+/** 流程 A：審查部待審清單（F-70） */
+export interface CreditQueueRow {
+  report_id: string;
+  case_id: string;
+  borrower_name: string;
+  rm_name: string;
+  status: string;
+  status_label: string;
+  submitted_at: string;
+  amount: number | null;
+  rating: number | null;
+  approval_level: string | null;
+  block_count: number | null;
+  warn_count: number | null;
 }
 
 /** 送出／覆核資訊（F-28） */
@@ -200,7 +249,7 @@ export interface ReviewInfo {
   submitted_by?: string;
   submitted_at?: string;
   note?: string;
-  decision?: "approve" | "return";
+  decision?: string;
   comment?: string;
   reviewer?: string;
   reviewed_at?: string;
@@ -240,6 +289,7 @@ export type AgentEvent =
   | { type: "message"; text: string; citations: Citation[] }
   | { type: "proposal_updated"; proposal_id: string; changed: string[]; proposal: Proposal }
   | { type: "compliance_result"; proposal_id: string; result: ComplianceResult }
+  | { type: "review_questions"; proposal_id: string; questions: ReviewQuestion[] }
   | { type: "error"; message: string }
   | { type: "done"; status: "completed" | "awaiting_confirmation" | "error" };
 

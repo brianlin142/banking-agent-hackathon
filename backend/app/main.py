@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from .agent import loop
 from .agent.session import SessionManager
 from .api_cloud import clear_uploads, router as cloud_router
+from .api_credit import router as credit_router
 from .bank.store import BankError, BankStore
 from .config import load_settings
 from .kb.loader import KBFormatError
@@ -31,6 +32,7 @@ except (KBFormatError, OSError) as exc:  # 文件格式錯不讓整個服務起�
 
 app = FastAPI(title="banking-agent-hackathon", version="0.1.0")
 app.include_router(cloud_router)  # 上傳與 AWS 狀態 API（F-30～F-35）
+app.include_router(credit_router)  # 流程 A 授信報告 API（F-50～F-70）
 
 
 class SessionIn(BaseModel):
@@ -104,6 +106,13 @@ def workflows() -> list[dict]:
 
 
 def _check_customer(workflow_id: str, customer_id: str) -> None:
+    if workflow_id == "credit_memo":  # 流程 A：customer_id 放案號（CR-001…）
+        from .credit.store import CreditError, get_credit_store
+        try:
+            get_credit_store().case(customer_id)
+        except CreditError as exc:
+            raise HTTPException(404, str(exc))
+        return
     if workflow_id == "wealth_proposal":
         from .wealth.store import WealthError, get_wealth_store
         try:
@@ -286,7 +295,7 @@ def _queue_row(p) -> dict:
 @app.get("/api/review/queue")
 def review_queue() -> list[dict]:
     """F-28 主管覆核清單：已送出、已核准、已退回的建議書（草稿不列），待覆核排前面。"""
-    rows = [_queue_row(p) for p in sessions.proposals() if p.status != "draft"]
+    rows = [_queue_row(p) for p in sessions.proposals() if p.status != "draft" and getattr(p, "kind", "") != "credit"]
     return sorted(rows, key=lambda r: (r["status"] != "pending_review", r["submitted_at"]), reverse=False)
 
 
@@ -296,6 +305,8 @@ def review_proposal(proposal_id: str, body: ReviewIn) -> dict:
     from .wealth import audit
     session = _proposal_session(proposal_id)
     p = session.proposal
+    if getattr(p, "kind", "") == "credit":
+        raise HTTPException(404, "授信報告由審查部決定：POST /api/credit/reports/{id}/decision")
     if body.decision not in ("approve", "return"):
         raise HTTPException(400, "decision 只能是 approve 或 return")
     comment = body.comment.strip()

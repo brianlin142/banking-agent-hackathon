@@ -19,10 +19,11 @@ interface Props {
 
 export function CustomerBar({ customers, customerId, detail, health, busy, onSwitch, onReset, workflows, workflowId, onWorkflow, role = "advisor", onRole }: Props) {
   const wealth = workflowId === "wealth_proposal";
+  const credit = workflowId === "credit_memo";
   return (
     <header className="topbar">
       <div className="brand">
-        {wealth ? "理專 AI 工作台" : "AI 銀行代理"} <span className="muted">Demo・資料皆為虛構</span>
+        {wealth || credit ? "行員 AI 工作台" : "AI 銀行代理"} <span className="muted">Demo・資料皆為虛構</span>
       </div>
       <label className="picker">
         流程
@@ -34,12 +35,12 @@ export function CustomerBar({ customers, customerId, detail, health, busy, onSwi
           ))}
         </select>
       </label>
-      {wealth ? (
+      {wealth || credit ? (
         <label className="picker">
           身分
           <select value={role} disabled={busy} onChange={(e) => onRole?.(e.target.value as "advisor" | "supervisor")}>
-            <option value="advisor">理專：周理專（虛構）</option>
-            <option value="supervisor">主管：林主管（虛構）</option>
+            <option value="advisor">{credit ? "RM：陳經理（虛構）" : "理專：周理專（虛構）"}</option>
+            <option value="supervisor">{credit ? "審查部：林襄理（虛構）" : "主管：林主管（虛構）"}</option>
           </select>
         </label>
       ) : (

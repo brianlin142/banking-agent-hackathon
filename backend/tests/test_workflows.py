@@ -11,7 +11,7 @@ def test_T_HN_016_default_is_retail(client, no_network):
 
 def test_T_HN_016_workflows_listed(client):
     ids = [w["workflow_id"] for w in client.get("/api/workflows").json()]
-    assert ids == ["retail_demo", "wealth_proposal"]
+    assert ids[:2] == ["retail_demo", "wealth_proposal"]  # 流程 A（credit_memo）接在後面，T-HN-039
 
 
 def test_T_HN_016_unknown_workflow_404(client):

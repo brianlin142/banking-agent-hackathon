@@ -24,6 +24,22 @@ export const TOOL_LABELS: Record<string, string> = {
   transcribe_meeting: "錄音轉逐字稿",
   summarize_meeting: "整理面談重點",
   extract_document: "判讀他行文件",
+  get_credit_case: "讀授信案件",
+  get_borrower_profile: "讀借戶概況",
+  check_documents: "文件齊備檢查",
+  get_external_checks: "查聯徵與外部資料（模擬）",
+  analyze_financials: "財務分析",
+  analyze_bank_relationship: "往來實績",
+  cross_validate: "三流交叉驗證",
+  estimate_credit_need: "額度試算",
+  evaluate_collateral: "擔保與信保",
+  score_credit: "5P 與內部評等",
+  propose_terms: "授信條件建議",
+  check_credit_compliance: "授信合規檢查",
+  request_ai_review: "AI 審查員審查",
+  answer_review_question: "回覆審查員（只有 RM 能回覆）",
+  submit_credit_case: "送審查部",
+  update_credit_case: "記下 RM 改的條件",
 };
 
 // F-35 服務標籤：每個工具用到哪些服務（模型類的看 LLM provider，AWS 類的看 cloud 模式）
@@ -34,6 +50,8 @@ const TOOL_SERVICES: Record<string, string[]> = {
   transcribe_meeting: ["Transcribe", "Guardrails"],
   summarize_meeting: ["Bedrock · Claude", "Comprehend"],
   extract_document: ["Bedrock · 看圖", "Guardrails"],
+  check_credit_compliance: ["規則檢查", "Guardrails"],
+  request_ai_review: ["Bedrock · Claude"],
 };
 const AWS_SERVICES = new Set(["Transcribe", "Guardrails", "Comprehend", "S3"]);
 const MODEL_SERVICES = new Set(["Bedrock · Claude", "Bedrock · 看圖"]);

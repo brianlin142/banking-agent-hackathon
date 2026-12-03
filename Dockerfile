@@ -17,6 +17,7 @@ COPY data/seed data/seed
 COPY data/kb data/kb
 COPY data/wealth data/wealth
 COPY data/demo data/demo
+COPY data/credit data/credit
 COPY --from=frontend /build/dist frontend/dist
 WORKDIR /srv/backend
 EXPOSE 3300

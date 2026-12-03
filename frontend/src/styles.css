@@ -275,3 +275,18 @@ button.cite:hover { background: #cfe8de; }
 .confirm-hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .confirm-notice { font-size: 12px; color: #a00; margin-top: 8px; }
 .confirm-table td:first-child input { min-width: 170px; }
+
+/* 流程 A：AI 審查員提問（F-64、F-67） */
+.rq { border: 1px solid var(--line, #e3e3e3); border-left: 4px solid #bbb; border-radius: 6px; padding: 8px 10px; margin: 8px 0; background: #fff; }
+.rq-high { border-left-color: var(--err, #c62828); }
+.rq-medium { border-left-color: var(--warn, #b26a00); }
+.rq-answered { opacity: 0.85; }
+.rq-head { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.sev { font-size: 12px; padding: 1px 6px; border-radius: 8px; background: #eee; }
+.sev-high { background: #fde2e2; color: #b71c1c; }
+.sev-medium { background: #fff1d6; color: #8a5300; }
+.rq-question { margin: 6px 0; font-weight: 600; }
+.rq-evidence { margin: 4px 0 6px 18px; font-size: 13px; color: #444; }
+.rq-answer { font-size: 13px; background: #f3f8f3; padding: 6px 8px; border-radius: 4px; }
+.rq-form { display: flex; gap: 6px; align-items: flex-end; }
+.rq-form textarea { flex: 1; font: inherit; padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; }

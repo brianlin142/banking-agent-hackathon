@@ -14,11 +14,11 @@ export function CompliancePanel({ proposal, onOpenDoc }: { proposal: Proposal | 
       <div className="rounds">
         {history.map((h) => (
           <span key={h.round} className={`round ${h.block_count ? "round-block" : "round-ok"}`}>
-            第 {h.round} 次（{h.plan_id}）：BLOCK {h.block_count}・WARN {h.warn_count}
+            第 {h.round} 次{h.plan_id || h.trigger ? `（${[h.plan_id, h.trigger].filter(Boolean).join("・")}）` : ""}：BLOCK {h.block_count}・WARN {h.warn_count}
           </span>
         ))}
       </div>
-      <p className="muted">規則版本 {latest.rule_version ?? "—"}・純程式規則，不經 AI（鐵律 9）</p>
+      <p className="muted">規則版本 {latest.rule_version ?? "—"}・純程式規則，不經 AI（鐵律 {latest.case_id ? 16 : 9}）</p>
       {failed.map((r) => (
         <div key={r.rule_id} className={`rule rule-${r.severity.toLowerCase()}`}>
           <div className="rule-head">
