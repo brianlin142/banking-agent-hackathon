@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋兩個流程（R 零售示範、B 理專財管建議書）＋工具註冊表＋記憶體中的假銀行／財管資料＋財管計算與合規引擎＋文件知識庫檢索）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-04
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`b8f42c7`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`bad812a`
 
 ## 1. 鳥瞰
 
@@ -355,7 +355,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/components/WealthClientList.tsx` | 理專客戶清單（F-26） | W001～W010：風險屬性、年齡、高齡標記、KYC 狀態（有效／快到期／過期） |
 | `frontend/src/components/ProposalPanel.tsx` | 建議書分頁（F-26） | 狀態、各段文字（`CitedText`）與資料表、段落檢查問題；可寫段落可編輯 → `PATCH` → 顯示重檢結果；列印 |
 | `frontend/src/components/CompliancePanel.tsx` | 合規檢查分頁（F-26） | 每輪檢查的 BLOCK／WARN 數；最新一輪的規則結果（嚴重度、訊息、證據）、WARN 已說明／待說明、依據段落連到知識庫 |
-| `frontend/src/components/DataView.tsx` | 資料表顯示 | 把工具結果的物件／陣列畫成表格（`fmt` 處理比例、金額） |
+| `frontend/src/components/DataView.tsx` | 資料表顯示 | 把工具結果的物件／陣列畫成表格（`fmt` 處理比例、金額；`LABELS` 常見欄位的中文名稱） |
 
 ### scripts/
 

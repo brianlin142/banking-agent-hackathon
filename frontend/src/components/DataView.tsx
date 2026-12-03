@@ -4,6 +4,24 @@
 const PCT_KEYS = /(return|volatility|drawdown|worst|weight|ratio|pct|share|_12m|rate)/i;
 const HIDE = new Set(["note", "_events", "doc_id", "assumptions"]);
 
+// 常見欄位的中文名稱；沒列到的顯示原欄位名
+const LABELS: Record<string, string> = {
+  risk_profile: "風險屬性", assessed_on: "KYC 評估日", expires_on: "KYC 到期日", horizon_years: "投資期限（年）",
+  objective: "投資目的", age: "年齡", is_elderly: "高齡客戶", investable_assets: "可投資資產", monthly_expense: "每月支出",
+  goals: "目標", type: "類型", target_amount: "目標金額", years: "年數", current_amount: "目前金額",
+  monthly_withdrawal: "每月提領", monthly_contribution: "每月投入", product_id: "商品", name: "名稱", rr: "RR",
+  weight: "比例", amount_twd: "金額（元）", action: "動作", asset_class: "資產類別", region: "區域", currency: "幣別",
+  prr: "PRR", weighted_rr: "加權 RR", annual_return: "年化報酬", annual_volatility: "年化波動", max_drawdown: "最大回撤",
+  worst_12m: "最差 12 個月", months: "月數", total_amount_twd: "總金額（元）", total_amount: "總金額（元）",
+  risk_limit: "可承受 RR 上限", prr_exceeds_limit: "PRR 超限", prr_within_limit: "PRR 在上限內",
+  id: "情境", worst_value: "最低淨值（元）", loss_twd: "損失（元）", loss_pct: "損失比例", months_to_recover: "回本月數",
+  holding_id: "部位", unrealized_pnl_twd: "未實現損益（元）", held_months: "持有月數", management_pct: "經理費 %",
+  annual_fee_twd: "年費（元）", redemption_days: "贖回天數", lockup_months: "閉鎖月數", maturity_months: "到期月數",
+  years_sustainable: "可支應年數", sufficient: "足夠", gap: "缺口", required_principal: "所需本金",
+  projected_value: "預估終值", required_monthly_contribution: "所需每月投入", kyc: "KYC", customer_id: "客戶編號",
+};
+const label = (k: string) => LABELS[k] ?? k;
+
 export function fmt(key: string, v: unknown): string {
   if (v === null || v === undefined) return "—";
   if (typeof v === "number") {
@@ -21,7 +39,7 @@ function Table({ rows }: { rows: Record<string, unknown>[] }) {
   return (
     <table className="md-table data-table">
       <thead>
-        <tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr>
+        <tr>{cols.map((c) => <th key={c}>{label(c)}</th>)}</tr>
       </thead>
       <tbody>
         {rows.map((r, i) => (
@@ -40,14 +58,14 @@ export function DataView({ data, depth = 0 }: { data: Record<string, unknown>; d
     if (Array.isArray(v) && v.length && typeof v[0] === "object" && v[0] !== null) {
       blocks.push(
         <div key={k} className="data-block">
-          <div className="drawer-label">{k}</div>
+          <div className="drawer-label">{label(k)}</div>
           <Table rows={v as Record<string, unknown>[]} />
         </div>,
       );
     } else if (v && typeof v === "object" && !Array.isArray(v) && depth < 1 && Object.keys(v).length > 3) {
       blocks.push(
         <div key={k} className="data-block">
-          <div className="drawer-label">{k}</div>
+          <div className="drawer-label">{label(k)}</div>
           <DataView data={v as Record<string, unknown>} depth={depth + 1} />
         </div>,
       );
@@ -59,7 +77,7 @@ export function DataView({ data, depth = 0 }: { data: Record<string, unknown>; d
     <div className="data-view">
       {scalars.length > 0 && (
         <dl className="drawer-meta">
-          {scalars.map(([k, v]) => [<dt key={`t${k}`}>{k}</dt>, <dd key={`d${k}`}>{fmt(k, v)}</dd>])}
+          {scalars.map(([k, v]) => [<dt key={`t${k}`}>{label(k)}</dt>, <dd key={`d${k}`}>{fmt(k, v)}</dd>])}
         </dl>
       )}
       {blocks}
