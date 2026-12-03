@@ -1,4 +1,4 @@
-import type { CustomerDetail, CustomerSummary, Health } from "../types";
+import type { CustomerDetail, CustomerSummary, Health, Workflow } from "../types";
 
 // 上方列：示範客戶切換、帳戶餘額、目前用哪個模型、重置（F-08）
 
@@ -10,14 +10,34 @@ interface Props {
   busy: boolean;
   onSwitch: (id: string) => void;
   onReset: () => void;
+  workflows: Workflow[];
+  workflowId: string;
+  onWorkflow: (id: string) => void;
 }
 
-export function CustomerBar({ customers, customerId, detail, health, busy, onSwitch, onReset }: Props) {
+export function CustomerBar({ customers, customerId, detail, health, busy, onSwitch, onReset, workflows, workflowId, onWorkflow }: Props) {
+  const wealth = workflowId === "wealth_proposal";
   return (
     <header className="topbar">
       <div className="brand">
-        AI 銀行代理 <span className="muted">Demo・資料皆為虛構</span>
+        {wealth ? "理專 AI 工作台" : "AI 銀行代理"} <span className="muted">Demo・資料皆為虛構</span>
       </div>
+      <label className="picker">
+        流程
+        <select value={workflowId} disabled={busy} onChange={(e) => onWorkflow(e.target.value)}>
+          {workflows.map((w) => (
+            <option key={w.workflow_id} value={w.workflow_id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {wealth ? (
+        <div className="accounts">
+          <span className="account-chip">理專：周理專（虛構）</span>
+        </div>
+      ) : (
+      <>
       <label className="picker">
         示範客戶
         <select value={customerId} disabled={busy} onChange={(e) => onSwitch(e.target.value)}>
@@ -44,6 +64,8 @@ export function CustomerBar({ customers, customerId, detail, health, busy, onSwi
           </span>
         ))}
       </div>
+      </>
+      )}
       <div className="provider" title={health?.llm_error ?? ""}>
         LLM：{health ? `${health.llm_provider}${health.model ? ` (${health.model})` : ""}` : "…"}
         {health?.llm_error && <span className="badge badge-err">設定錯誤</span>}

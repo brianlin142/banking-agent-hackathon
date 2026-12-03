@@ -39,5 +39,11 @@ def events_of(response) -> list[dict]:
     return [json.loads(line) for line in response.text.splitlines() if line.strip()]
 
 
-def new_session(client, customer_id: str = "P001") -> str:
-    return client.post("/api/sessions", json={"customer_id": customer_id}).json()["session_id"]
+def new_session(client, customer_id: str = "P001", workflow_id: str | None = None) -> str:
+    body = {"customer_id": customer_id, **({"workflow_id": workflow_id} if workflow_id else {})}
+    return client.post("/api/sessions", json=body).json()["session_id"]
+
+
+def wealth_session(client, customer_id: str = "W001") -> str:
+    """流程 B（理專工作台）的 session；知識庫問答在這個流程。"""
+    return new_session(client, customer_id, "wealth_proposal")

@@ -5,8 +5,8 @@ import { ConfirmCard } from "./ConfirmCard";
 
 // 左側對話區（F-05）
 
-const SAMPLES = ["我的帳戶還有多少錢？", "幫我分析最近三個月的支出", "跨行轉帳手續費多少？一天最多能轉多少？", "幫我轉 5000 給媽媽"];
-const BUSINESS_SAMPLES = ["公司帳戶還有多少錢？", "中小企業週轉金貸款的申請條件？", "DM-LN-102 是什麼表單？", "幫我轉 20000 給主要供應商"];
+const SAMPLES = ["我的帳戶還有多少錢？", "幫我分析最近三個月的支出", "最近有哪些交易？", "幫我轉 5000 給媽媽"];
+const BUSINESS_SAMPLES = ["公司帳戶還有多少錢？", "幫我分析最近三個月的支出", "最近有哪些交易？", "幫我轉 20000 給主要供應商"];
 
 interface Props {
   items: ChatItem[];
@@ -16,9 +16,11 @@ interface Props {
   onSend: (text: string) => void;
   onDecide: (actionId: string, approve: boolean) => void;
   onOpenCitation: (c: Citation) => void;
+  samples?: string[];
+  placeholder?: string;
 }
 
-export function ChatPanel({ items, pending, busy, isBusiness, onSend, onDecide, onOpenCitation }: Props) {
+export function ChatPanel({ items, pending, busy, isBusiness, onSend, onDecide, onOpenCitation, samples, placeholder }: Props) {
   const [text, setText] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -47,7 +49,7 @@ export function ChatPanel({ items, pending, busy, isBusiness, onSend, onDecide, 
         <div ref={bottom} />
       </div>
       <div className="samples">
-        {(isBusiness ? BUSINESS_SAMPLES : SAMPLES).map((s) => (
+        {(samples ?? (isBusiness ? BUSINESS_SAMPLES : SAMPLES)).map((s) => (
           <button key={s} disabled={busy} onClick={() => send(s)}>
             {s}
           </button>
@@ -60,7 +62,7 @@ export function ChatPanel({ items, pending, busy, isBusiness, onSend, onDecide, 
           send(text);
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="輸入你想辦的事…" disabled={busy} />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder ?? "輸入你想辦的事…"} disabled={busy} />
         <button type="submit" disabled={busy || !text.trim()}>
           送出
         </button>

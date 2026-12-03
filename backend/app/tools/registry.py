@@ -19,6 +19,8 @@ from ..llm.types import ToolSpec
 class ToolContext:
     store: BankStore
     customer_id: str
+    # 目前的 session（流程 B 的工具要讀寫建議書）；單獨呼叫工具時可以是 None
+    session: Any = None
 
 
 @dataclass
@@ -81,5 +83,9 @@ def load_tools() -> dict[str, Tool]:
     return found
 
 
-def tool_specs() -> list[ToolSpec]:
-    return [t.spec() for t in load_tools().values()]
+def tool_specs(names: tuple[str, ...] | list[str] | None = None) -> list[ToolSpec]:
+    """給模型看的工具清單；names 是流程允許的工具（F-19），None = 全部。"""
+    tools = load_tools()
+    if names is None:
+        return [t.spec() for t in tools.values()]
+    return [tools[n].spec() for n in names if n in tools]

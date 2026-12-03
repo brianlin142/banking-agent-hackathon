@@ -34,7 +34,10 @@ THOUGHTS = {
 # 知識問答關鍵字（工程預設，README 10.5 加上幾個常見說法）
 KB_KEYWORDS = ("手續費", "費用", "利率", "限額", "上限", "規定", "條件", "資格", "申請", "要準備", "文件",
                "表單", "匯款", "外幣", "信用卡", "定存", "詐騙", "個資", "個人資料", "約定", "年費", "貸款",
-               "信貸", "房貸", "開戶", "營業時間", "客服", "補發", "黃金", "保管箱")
+               "信貸", "房貸", "開戶", "營業時間", "客服", "補發", "黃金", "保管箱",
+               "RR", "KYC", "高齡", "配息", "贖回", "警語", "揭露", "建議書", "商品", "基金", "ETF", "WP-",
+               "風險", "適合", "推介", "閉鎖", "保本", "禁用語", "內規", "法規", "合規", "理專", "後收",
+               "換約", "預備金", "公平待客", "金消法", "覆核")
 _TRANSFER_ACTION = re.compile(r"(轉帳|轉|匯款|匯)\s*(NT\$)?\s*[\d一二三四五六七八九十百千萬兩]|轉給|匯給|轉帳給|匯款給")
 _PASSAGE = re.compile(r'<passage id="([^"]+)" title="([^"]*)"[^>]*>\n(.*?)\n</passage>', re.S)
 
@@ -198,6 +201,9 @@ class MockProvider:
     model = "mock-script-v1"
 
     def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
+        if any(t.name == "check_compliance" for t in tools):  # 流程 B（F-19、F-27）走財管劇本
+            from .mock_wealth import complete as wealth_complete
+            return wealth_complete(system, messages, tools)
         question, calls, results = _current_turn(messages)
         plan = [n for n in _plan(question) if n in {t.name for t in tools}]
 

@@ -20,9 +20,11 @@ class Settings:
     anthropic_model: str
     anthropic_effort: str
     bedrock_model_id: str
+    bedrock_embed_model_id: str
     aws_region: str
     data_dir: Path
     kb_dir: Path
+    kb_cache_dir: Path
     static_dir: Path
 
 
@@ -32,8 +34,10 @@ def load_settings() -> Settings:
         anthropic_model=_env("ANTHROPIC_MODEL", "claude-opus-5-5"),
         anthropic_effort=_env("ANTHROPIC_EFFORT", "low"),
         bedrock_model_id=_env("BEDROCK_MODEL_ID"),
+        bedrock_embed_model_id=_env("BEDROCK_EMBED_MODEL_ID"),
         aws_region=_env("AWS_REGION", _env("AWS_DEFAULT_REGION", "us-east-1")),
         data_dir=Path(_env("DATA_DIR", str(REPO_ROOT / "data" / "seed"))),
         kb_dir=Path(_env("KB_DIR", str(REPO_ROOT / "data" / "kb"))),
+        kb_cache_dir=Path(_env("KB_CACHE_DIR", str(REPO_ROOT / "data" / "kb_cache"))),
         static_dir=Path(_env("STATIC_DIR", str(REPO_ROOT / "frontend" / "dist"))),
     )
