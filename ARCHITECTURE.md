@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋兩個流程（R 零售示範、B 理專財管建議書）＋工具註冊表＋記憶體中的假銀行／財管資料＋財管計算與合規引擎＋文件知識庫檢索）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-04
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`2376f50`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`258e80a`
 
 ## 1. 鳥瞰
 
@@ -333,6 +333,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/初始化指令_20261203_華南黑客松_huanan-agent.md` | 第一份初始化指令（原文保留） | 文中的 huanan-agent 已改名為 banking-agent-hackathon（見 PROGRESS） |
 | `docs/plan-skeleton.md` | 骨架計畫 | F-01～F-07 與部署的步驟、設計決定 |
 | `docs/plan-wealth-proposal.md` | 財管建議書＋AWS 計畫 | 編號對照、分工、**共用規格**（商品貨架、資料欄位、財管引擎介面、合規輸入輸出） |
+| `docs/plan-credit-memo.md` | 授信報告 Agent（流程 A）計畫 | 編號對照（F +15、T-HN +11、鐵律 +1）、判斷、分工、**共用規格**（`data/credit/` 欄位、腳本化案件設計值、`backend/app/credit/` 引擎介面、報告段落、工具與 API） |
 | `docs/aws-setup.md` | AWS 設定步驟（F-36，給人看） | 登入、確認 Claude、看服務有沒有被擋、貼憑證、`aws_setup.py`、`aws_check.py`、憑證過期、demo 當天 |
 | `docs/plan-kb-retrieval.md` | 資料檢索計畫 | F-10～F-18 的設計決定（參考 ballast 哪些檔、找不到判斷、引用追蹤、mock 劇本）、步驟、風險 |
 
@@ -346,6 +347,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/changes/README變更_20261203_資料檢索.md` | 第二份變更：資料檢索 | 已整合進 README 第 2、3、5、7、8、10 節 |
 | `docs/changes/README變更_20261203_財管建議書Agent.md` | 第三份變更：題目（理專 AI 工作台、流程 B） | 已整合進 README 第 0～8、11 節；編號對照見 `docs/plan-wealth-proposal.md` 第 0 節 |
 | `docs/changes/README變更_20261203_AWS服務整合.md` | 第四份變更：AWS 服務整合 | 已整合進 README 第 2～5、8、12 節，改編為 F-30～F-40、T-HN-030～038；`cloud/` 後端（F-30、F-32～F-37 的閘道與工具、F-36 腳本）完成，F-31 看圖、前端、流程接點未做 |
+| `docs/changes/README變更_20261204_授信報告Agent.md` | 第五份變更：流程 A 授信報告 Agent | 已整合進 README 第 0～8、13 節，改編為 F-50～F-76、T-HN-039～057、鐵律 13～16；實作中 |
 
 ### docs/submission/
 
