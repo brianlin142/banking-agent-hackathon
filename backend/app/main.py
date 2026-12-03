@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from .agent import loop
 from .agent.session import SessionManager
+from .api_cloud import clear_uploads, router as cloud_router
 from .bank.store import BankError, BankStore
 from .config import load_settings
 from .kb.loader import KBFormatError
@@ -29,6 +30,7 @@ except (KBFormatError, OSError) as exc:  # 文件格式錯不讓整個服務起�
     print(f"[kb] 知識庫載入失敗：{exc}", flush=True)
 
 app = FastAPI(title="banking-agent-hackathon", version="0.1.0")
+app.include_router(cloud_router)  # 上傳與 AWS 狀態 API（F-30～F-35）
 
 
 class SessionIn(BaseModel):
@@ -327,6 +329,7 @@ def reset() -> dict:
     """F-08：假資料回到種子狀態、清空所有對話。"""
     store.reload()
     sessions.clear()
+    clear_uploads()  # 上傳暫存檔一起刪（T-HN-037）
     return {"status": "reset", "as_of": store.as_of.isoformat()}
 
 
