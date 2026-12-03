@@ -5,7 +5,9 @@ import type {
   Health,
   KBDocDetail,
   KBDocSummary,
+  AuditEntry,
   Proposal,
+  ReviewRow,
   ComplianceResult,
   WealthClient,
   Workflow,
@@ -39,6 +41,15 @@ export const api = {
     }).then((r) =>
       json<{ section: { status: string; problems: { message: string }[] }; compliance: ComplianceResult | null; proposal: Proposal }>(r),
     ),
+  proposal: (proposalId: string) => fetch(`/api/proposals/${encodeURIComponent(proposalId)}`).then((r) => json<Proposal>(r)),
+  reviewQueue: () => fetch("/api/review/queue").then((r) => json<ReviewRow[]>(r)),
+  review: (proposalId: string, decision: "approve" | "return", comment: string) =>
+    fetch(`/api/proposals/${encodeURIComponent(proposalId)}/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision, comment }),
+    }).then((r) => json<{ proposal: Proposal; audit: AuditEntry[] }>(r)),
+  audit: (proposalId: string) => fetch(`/api/proposals/${encodeURIComponent(proposalId)}/audit`).then((r) => json<AuditEntry[]>(r)),
   kbDocs: () => fetch("/api/kb/docs").then((r) => json<KBDocSummary[]>(r)),
   kbDoc: (docId: string) => fetch(`/api/kb/docs/${encodeURIComponent(docId)}`).then((r) => json<KBDocDetail>(r)),
   reset: () => fetch("/api/reset", { method: "POST" }).then((r) => json<{ status: string }>(r)),

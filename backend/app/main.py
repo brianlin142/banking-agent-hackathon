@@ -250,9 +250,76 @@ def patch_section(proposal_id: str, section_id: str, body: SectionIn) -> dict:
             client = ws.client(p.customer_id)
             check = run_check(p, ws, client, age_of(client["birth_date"], str(ws.as_of)), p.recommended_plan_id)
         p.refresh_generated(ws)
+        from .wealth import audit
+        from .wealth.workbench import ADVISOR_NAME
+        audit.append(ADVISOR_NAME, "edit_section", p.proposal_id,
+                     {"section_id": section_id, "check_round": (check or {}).get("round"),
+                      "block_count": (check or {}).get("block_count")})
         return {"section": saved, "compliance": check, "proposal": p.public()}
     finally:
         session.lock.release()
+
+
+REVIEWER_NAME = "林主管（虛構）"
+
+
+class ReviewIn(BaseModel):
+    decision: str          # approve／return
+    comment: str = ""
+
+
+def _queue_row(p) -> dict:
+    plan = p.plans.get(p.recommended_plan_id) or {}
+    prr = plan.get("prr")
+    check = p.latest_check or {}
+    return {"proposal_id": p.proposal_id, "customer_id": p.customer_id, "client_name": p.client_name,
+            "advisor_name": p.advisor_name, "status": p.status, "status_label": p.public()["status_label"],
+            "submitted_at": p.review.get("submitted_at", ""), "plan_name": plan.get("name", ""),
+            "prr": prr.get("prr") if isinstance(prr, dict) else prr,
+            "block_count": check.get("block_count"), "warn_count": check.get("warn_count"),
+            "warns": check.get("warns", [])}
+
+
+@app.get("/api/review/queue")
+def review_queue() -> list[dict]:
+    """F-28 主管覆核清單：已送出、已核准、已退回的建議書（草稿不列），待覆核排前面。"""
+    rows = [_queue_row(p) for p in sessions.proposals() if p.status != "draft"]
+    return sorted(rows, key=lambda r: (r["status"] != "pending_review", r["submitted_at"]), reverse=False)
+
+
+@app.post("/api/proposals/{proposal_id}/review")
+def review_proposal(proposal_id: str, body: ReviewIn) -> dict:
+    """F-28 主管核准或退回（退回一定要有意見）；寫進稽核紀錄。退回後建議書解鎖，意見顯示給理專與 Agent。"""
+    from .wealth import audit
+    session = _proposal_session(proposal_id)
+    p = session.proposal
+    if body.decision not in ("approve", "return"):
+        raise HTTPException(400, "decision 只能是 approve 或 return")
+    comment = body.comment.strip()
+    if body.decision == "return" and not comment:
+        raise HTTPException(400, "退回一定要寫意見")
+    if p.status != "pending_review":
+        raise HTTPException(409, f"這份建議書目前是「{p.public()['status_label']}」，不是待覆核")
+    if not session.lock.acquire(blocking=False):
+        raise HTTPException(409, "這份建議書正在處理中，請稍後再試")
+    try:
+        decision = {"decision": body.decision, "comment": comment, "reviewer": REVIEWER_NAME,
+                    "reviewed_at": audit.now_text()}
+        p.status = "approved" if body.decision == "approve" else "returned"
+        p.review = {**p.review, **decision}
+        p.review_history.append(dict(decision))
+        audit.append(REVIEWER_NAME, body.decision, p.proposal_id, {"comment": comment})
+        p.refresh_generated(_wealth())
+        return {"proposal": p.public(), "audit": audit.entries(p.proposal_id)}
+    finally:
+        session.lock.release()
+
+
+@app.get("/api/proposals/{proposal_id}/audit")
+def proposal_audit(proposal_id: str) -> list[dict]:
+    from .wealth import audit
+    _proposal_session(proposal_id)
+    return audit.entries(proposal_id)
 
 
 @app.post("/api/reset")

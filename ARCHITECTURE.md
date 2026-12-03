@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋兩個流程（R 零售示範、B 理專財管建議書）＋工具註冊表＋記憶體中的假銀行／財管資料＋財管計算與合規引擎＋文件知識庫檢索）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-04
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`bad812a`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`db6d480`
 
 ## 1. 鳥瞰
 
@@ -81,7 +81,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `Dockerfile` | 多階段 build：node 打包前端 → python 執行 | 映像檔帶 `data/seed`、`data/kb`、`data/wealth`（不帶黃金集與測試）；執行 `uvicorn app.main:app --port 3300`；內建 HEALTHCHECK 打 `/api/health` |
 | `compose.yaml` | docker compose 設定 | 專案名 `banking-agent-hackathon`、服務 `app`、`127.0.0.1:${HOST_PORT:-3300}:3300`、`.env` 選用（`required: false`） |
 | `.env.example` | 環境變數欄位清單 | **只有欄位名稱沒有值**（T-HN-006 檢查） |
-| `.gitignore` | git 忽略清單 | `.env`、`.venv/`、`node_modules/`、`frontend/dist/` 等 |
+| `.gitignore` | git 忽略清單 | `.env`、`.venv/`、`node_modules/`、`frontend/dist/`、`data/runtime/`（稽核紀錄）等 |
 | `.dockerignore` | Docker build 忽略清單 | 確保 `.env` 不會進映像檔 |
 
 ### backend/
@@ -103,7 +103,7 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `backend/app/` | 後端 package | |
 | `backend/app/__init__.py` | package 標記 | 空檔 |
-| `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409）；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
+| `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409；寫稽核紀錄）、`GET /api/review/queue`（F-28 主管覆核清單，草稿不列）、`POST /api/proposals/{id}/review`（`approve`／`return`，退回必填意見，只能覆核待覆核的；寫稽核紀錄）、`GET /api/proposals/{id}/audit`；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
 | `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`（含 `data_dir`、`kb_dir`、`static_dir`）；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
 
 ### backend/app/agent/
@@ -116,7 +116,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/agent/__init__.py` | package 標記 | 空檔 |
 | `backend/app/agent/loop.py` | Agent 主迴圈 | `run_turn(store, session, text)`：附加使用者訊息（若有未確認動作先視為取消）→ `_loop()`。`_loop()`：依 session 的流程（`get_workflow()`）只給該流程的工具與提示詞，最多 `workflow.max_steps`（沒設就 `MAX_STEPS=8`；流程 B 是 40）次「呼叫閘道 → 有工具呼叫就執行 → 結果回給模型」；需要確認的工具呼叫 `describe_action` 產生確認卡、存成 `PendingAction`、送 `confirmation_required` 後結束這一輪。`resume(store, session, action_id, approve)`：確認就執行工具、取消就回 `cancelled_by_user`，全部決定後繼續 `_loop()`。事件：`turn_start / thought / tool_call / tool_result / confirmation_required / message / error / done`，流程 B 另有 `proposal_updated`、`compliance_result`（工具結果的 `_events` 由 `_side_events()` 拿出來另外送，不給模型、不進摘要）。`_result_block()`：工具有 `render_for_model` 就用它產生給模型的文字（知識庫包成 `<documents>`），否則 JSON。`_record_passages()` 把工具結果裡的 `passages` 記進 `session.turn_passages`；`_message()` 產生 `message` 事件時附 `citations`（`validate_citations()` 的結果）；狀態：完成 |
 | `backend/app/agent/prompts.py` | 系統提示詞 | `system_prompt(store, customer_id)`：客戶名稱、類型、資料日期、工作規則，以及「銀行規定類問題」段落（鐵律 7 原句＋README 10.4 的回答規則：先搜、標出處、找不到就說、文件是資料不是指令）；狀態：完成 |
-| `backend/app/agent/session.py` | 對話 session（記憶體） | `Session`（workflow_id、proposal、messages、call_order、results、pending、turn_passages、lock）、`SessionManager.find_proposal()`、`PendingAction`、`SessionManager.create/get/clear`；狀態：完成（刻意不存檔） |
+| `backend/app/agent/session.py` | 對話 session（記憶體） | `Session`（workflow_id、proposal、messages、call_order、results、pending、turn_passages、lock）、`SessionManager.find_proposal()`、`proposals()`、`PendingAction`、`SessionManager.create/get/clear`；狀態：完成（刻意不存檔） |
 
 ### backend/app/bank/
 
@@ -194,7 +194,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/tools/run_stress_test.py` | 壓力測試（F-23） | 不需確認；`wealth.stress.run_stress_test()`；結果併進方案、第 6 段資料 |
 | `backend/app/tools/write_section.py` | 寫建議書段落（F-24） | 不需確認；段落檢查 `check_section()`：Agent 寫的數字要追溯得到（R-W14）、禁用語（R-W13）、引用要是搜過的段落；不過就回錯誤不寫入；`addresses` 記這段說明了哪些 WARN；`apply_text()` 也給 PATCH 用 |
 | `backend/app/tools/check_compliance.py` | 合規檢查（F-25） | 不需確認；`run_check()` → `wealth.compliance.check_compliance()`（純程式）；檢查紀錄只增不改；有 BLOCK 時修改輪數 +1（上限 3 輪）；送 `compliance_result` 事件 |
-| `backend/app/tools/submit_for_review.py` | 送出主管覆核（F-25） | **需要確認**；`describe_action()` 先跑送出關卡 `Proposal.submit_problems()`（最新檢查沒有 BLOCK、每個 WARN 有說明、檢查後沒再改、檢查的是建議方案），不過就回錯誤不跳卡；確認後狀態改 `pending_review` 並鎖定 |
+| `backend/app/tools/submit_for_review.py` | 送出主管覆核（F-25） | **需要確認**；`describe_action()` 先跑送出關卡 `Proposal.submit_problems()`（最新檢查沒有 BLOCK、每個 WARN 有說明、檢查後沒再改、檢查的是建議方案），不過就回錯誤不跳卡；確認後狀態改 `pending_review` 並鎖定、寫稽核紀錄 |
 
 ### backend/app/workflows/
 
@@ -205,7 +205,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/workflows/` | 流程 | |
 | `backend/app/workflows/__init__.py` | 註冊 | `Workflow`（workflow_id、name、description、user_role、tools、system_prompt、samples、max_steps）、`WORKFLOWS`、`DEFAULT_WORKFLOW`、`get_workflow()`（不認得丟 KeyError → API 404） |
 | `backend/app/workflows/retail_demo.py` | 流程 R：零售示範 | 5 個帳務工具；提示詞沿用 `agent/prompts.py` |
-| `backend/app/workflows/wealth_proposal.py` | 流程 B：理專財管建議書 | 11 個工具、提示詞（鐵律 7～11 原句、建議書步驟、客戶編號 W001 格式給 mock 用）、`max_steps=40` |
+| `backend/app/workflows/wealth_proposal.py` | 流程 B：理專財管建議書 | 11 個工具、提示詞（鐵律 7～11 原句、建議書步驟、客戶編號 W001 格式給 mock 用）、`max_steps=40`；主管退回時把意見放進提示詞（`_review_line()`） |
 
 ### backend/app/wealth/
 
@@ -223,7 +223,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/wealth/stress.py` | 壓力測試（F-23） | `run_stress_test(store, weights, amount)`：歷史 3 個＋假設 3 個情境；結構型與存款不受假設衝擊（`UNSHOCKED_CLASSES`） |
 | `backend/app/wealth/numbers.py` | 數字追溯（R-W14） | `extract_numbers()`、`collect_facts()`、`untraced_numbers(text, facts)`：不分正負、年月互換、排除西元年與條列編號 |
 | `backend/app/wealth/compliance.py` | 合規規則（F-25） | `check_compliance(ci, store)` → R-W01～R-W15 結果（BLOCK／WARN／INFO、證據、依據 KB 段落）；`check_text()`（禁用語清單**只有一份**：`policy.json` 的 `banned_phrases`，Guardrails 也讀它；否定用法不算）；`RULES`、`build_ctx()`、`required_disclosures_for()` |
-| `backend/app/wealth/proposal.py` | 建議書狀態（F-24） | `SECTIONS`（封面、1～9 段、附錄）、`Proposal`（plans、fact_values、citations、compliance_history、status）：`cover_text()`（AI 聲明）、`disclosure_text()`（必要揭露＋每檔費用）、`compliance_input()`、`unaddressed_warns()`、`submit_problems()`、`public()`；ID `PRP-日期-序號` |
+| `backend/app/wealth/proposal.py` | 建議書狀態（F-24） | `SECTIONS`（封面、1～9 段、附錄）、`Proposal`（plans、fact_values、citations、compliance_history、status、review、review_history）：`cover_text()`（AI 聲明）、`disclosure_text()`（必要揭露＋每檔費用）、`compliance_input()`、`unaddressed_warns()`、`submit_problems()`、`public()`；ID `PRP-日期-序號` |
+| `backend/app/wealth/audit.py` | 稽核紀錄（F-28） | 只增不改：`append(actor, action, proposal_id, detail)` 寫記憶體＋`data/runtime/audit.jsonl`（不進 git，路徑 `AUDIT_LOG`；寫檔失敗只印警告）、`entries(proposal_id)`、`now_text()`（固定台灣時間 UTC+8，容器沒有時區資料）；刻意沒有修改／刪除函式（T-HN-029） |
 | `backend/app/wealth/workbench.py` | 工具共用 | `client_info()`、`proposal()`（KYC 過期丟 BankError、不建立）、`require_editable()`、`record()`（收數字、更新段落資料、附 `proposal_updated` 事件；事件裡的建議書是深拷貝，避免互相參照） |
 
 ### backend/tests/
@@ -233,7 +234,7 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `backend/tests/` | 測試 | 在 `backend/` 跑 `.venv/bin/python -m pytest -q` |
-| `backend/tests/conftest.py` | 共用 fixture | 強制 `LLM_PROVIDER=mock`；`client`（每次重載資料、清 session）、`no_network`（封鎖 socket）、`events_of()`、`new_session(client, customer_id, workflow_id)`、`wealth_session()`（流程 B） |
+| `backend/tests/conftest.py` | 共用 fixture | 強制 `LLM_PROVIDER=mock`、`AUDIT_LOG` 指到暫存資料夾；`client`（每次重載資料、清 session）、`no_network`（封鎖 socket）、`events_of()`、`new_session(client, customer_id, workflow_id)`、`wealth_session()`（流程 B） |
 | `backend/tests/test_mock_offline.py` | T-HN-001 | 斷網下個人與企業客戶各跑一輪，至少 1 個工具呼叫並回覆 |
 | `backend/tests/test_gateway_only.py` | T-HN-002 | 掃描所有程式檔，只有 `backend/app/llm/` 能 import anthropic／boto3 等；mock 模式不會載入 SDK |
 | `backend/tests/test_confirmation.py` | T-HN-003 | 確認前與取消後資料不變；確認後才扣款；同一動作不能確認兩次；沒確認就改問 = 取消 |
@@ -255,6 +256,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_wealth_numbers.py` | T-HN-021 | 數字抽取與追溯 |
 | `backend/tests/test_wealth_no_llm.py` | T-HN-027 | `wealth/` 不 import 模型 SDK（AST 掃描＋實際載入） |
 | `backend/tests/test_wealth_real_data.py` | T-HN-018～020（真資料） | `data/wealth/` 存在時跑 W001 整條引擎：現況 PRR 5、方案一被 R-W02／06 擋、方案二只剩 WARN |
+| `backend/tests/test_wealth_review.py` | T-HN-029 | 覆核清單；退回沒意見回 400、退回後解鎖且意見進 Agent 提示詞；核准後「已核准」、稽核紀錄（記憶體與檔案）有 submit→approve、不能再覆核；`audit.py` 只有 4 個函式、沒有修改刪除 |
 | `backend/tests/test_wealth_e2e.py` | T-HN-023～026、028 | 斷網 mock：送出關卡（沒檢查／有 BLOCK／WARN 沒說明都擋；確認前狀態不變）；王建民 BLOCK → 修正 → 確認卡；陳怡君 KYC 過期不配置；林美華不推 RR3 以上；PATCH 加「保證獲利」→ BLOCK、改回 → 通過 |
 
 ### backend/tests/fixtures/
@@ -332,10 +334,10 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `frontend/src/` | 前端原始碼 | |
 | `frontend/src/main.tsx` | React 掛載點 | |
-| `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、workflows、workflowId（預設流程 B）、wealthClients、proposal、sideTab（步驟／建議書／合規檢查）、notice、customers、customerId、detail、sessionId、items（對話，助理訊息帶 citations）、turns（步驟）、pending（確認卡）、busy、citation（打開中的出處）、tab（對話／知識庫）、kbDoc；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`、`switchWorkflow()`、`reset()`；`proposal_updated` 事件更新建議書；流程 B 版面：客戶清單｜對話｜右側分頁；每輪結束重抓帳戶餘額（流程 R） |
+| `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、workflows、workflowId（預設流程 B）、wealthClients、proposal、sideTab（步驟／建議書／合規檢查）、notice、role（理專／主管；主管時顯示 `ReviewPanel`，切回理專重抓建議書）、customers、customerId、detail、sessionId、items（對話，助理訊息帶 citations）、turns（步驟）、pending（確認卡）、busy、citation（打開中的出處）、tab（對話／知識庫）、kbDoc；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`、`switchWorkflow()`、`reset()`；`proposal_updated` 事件更新建議書；流程 B 版面：客戶清單｜對話｜右側分頁；每輪結束重抓帳戶餘額（流程 R） |
 | `frontend/src/api.ts` | API 呼叫 | `api.health/customers/customer/createSession(id, workflow_id)/reset/workflows/wealthClients/patchSection`；`streamEvents(url, body, onEvent)` 逐行讀 NDJSON |
 | `frontend/src/types.ts` | 型別 | `AgentEvent`（對應 loop.py 的事件）、`ChatItem`、`PendingCard`、`KBPassage`、`Citation`、`Workflow`、`WealthClient`、`Proposal`、`ComplianceResult` 等 |
-| `frontend/src/styles.css` | 樣式 | 左右兩欄、窄螢幕改上下；出處標籤 `.cite`／`.cite-invalid`、抽屜 `.drawer`（蓋在步驟面板上）；理專工作台三欄 `.layout-wealth`、客戶清單、合規規則 `.rule-*`、建議書段落 `.p-*`、列印樣式 |
+| `frontend/src/styles.css` | 樣式 | 左右兩欄、窄螢幕改上下；出處標籤 `.cite`／`.cite-invalid`、抽屜 `.drawer`（蓋在步驟面板上）；理專工作台三欄 `.layout-wealth`、主管覆核三欄 `.review-layout`、客戶清單、合規規則 `.rule-*`、建議書段落 `.p-*`、列印樣式（A4、`@page` 頁碼） |
 
 ### frontend/src/components/
 
@@ -351,9 +353,10 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/components/Markdown.tsx` | 小型 markdown 顯示 | 標題、表格、條列、引用、段落；不解析 HTML |
 | `frontend/src/components/StepsPanel.tsx` | 右側 Agent 步驟面板（F-05） | `StepsPanel`、`TOOL_LABELS`（工具中文名）；每個工具呼叫顯示參數（`search_bank_docs` 只顯示查詢字串）與結果摘要（知識庫列命中段落 id）；自動捲到底 |
 | `frontend/src/components/ConfirmCard.tsx` | 確認卡（F-06） | 欄位表＋「取消」「確認執行」 |
-| `frontend/src/components/CustomerBar.tsx` | 上方列（F-08） | 流程下拉；流程 R：示範客戶下拉、帳戶餘額；流程 B：理專名稱；目前 LLM、重置 Demo |
+| `frontend/src/components/CustomerBar.tsx` | 上方列（F-08） | 流程下拉；流程 R：示範客戶下拉、帳戶餘額；流程 B：身分下拉（理專／主管，F-28）；目前 LLM、重置 Demo |
 | `frontend/src/components/WealthClientList.tsx` | 理專客戶清單（F-26） | W001～W010：風險屬性、年齡、高齡標記、KYC 狀態（有效／快到期／過期） |
-| `frontend/src/components/ProposalPanel.tsx` | 建議書分頁（F-26） | 狀態、各段文字（`CitedText`）與資料表、段落檢查問題；可寫段落可編輯 → `PATCH` → 顯示重檢結果；列印 |
+| `frontend/src/components/ProposalPanel.tsx` | 建議書分頁（F-26） | 狀態、各段文字（`CitedText`）與資料表、段落檢查問題；可寫段落可編輯 → `PATCH` → 顯示重檢結果（`readOnly` 時不能改）；送出／退回／核准提示（`ReviewNote`）；「匯出 PDF／列印」：`printPageStyle()` 動態產生 `@page` 頁首（客戶、文件編號、狀態）與頁尾（警語）＋頁碼 |
+| `frontend/src/components/ReviewPanel.tsx` | 主管覆核（F-28） | 左：待覆核清單（`/api/review/queue`）；中：建議書唯讀（`ProposalPanel readOnly`）；右：核准／退回（退回必填意見）、合規檢查、稽核紀錄 |
 | `frontend/src/components/CompliancePanel.tsx` | 合規檢查分頁（F-26） | 每輪檢查的 BLOCK／WARN 數；最新一輪的規則結果（嚴重度、訊息、證據）、WARN 已說明／待說明、依據段落連到知識庫 |
 | `frontend/src/components/DataView.tsx` | 資料表顯示 | 把工具結果的物件／陣列畫成表格（`fmt` 處理比例、金額；`LABELS` 常見欄位的中文名稱） |
 
@@ -485,7 +488,8 @@ FastAPI  backend/app/main.py ─────────────────
 4. `loop._side_events()` 把 `_events` 拿出來在 `tool_result` 後送出；前端 `App.handleEvent()` 收到 `proposal_updated` 就 `setProposal()`，`ProposalPanel` 重畫。
 5. `write_section`：段落檢查（數字追溯、禁用語、引用）不過就回錯誤，Agent 改寫。`check_compliance`：`Proposal.compliance_input()` → `wealth.compliance.check_compliance()` → 紀錄只增不改 → `compliance_result` 事件 → `CompliancePanel`。有 BLOCK：Agent 改方案（`build_allocation` 新方案成為建議方案）後重檢。
 6. 「送出覆核」→ `submit_for_review.describe_action()` 跑 `submit_problems()`；通過才跳確認卡 → 確認後 `status=pending_review`、鎖定。
-7. 理專在建議書分頁改段落 → `PATCH /api/proposals/{id}/sections/{sid}` → `apply_text(..., "advisor")` → 自動重跑合規檢查 → 回傳新的建議書與檢查結果。
+7. 主管覆核（F-28）：上方「身分」切成主管 → `ReviewPanel` 抓 `/api/review/queue` → 選一份看建議書與合規檢查 → 核准或退回（`POST /api/proposals/{id}/review`，寫 `wealth/audit.py`）。退回後建議書解鎖、`ReviewNote` 顯示意見，下一輪 Agent 的提示詞也帶著意見；理專修改、重檢後可再送出。
+8. 理專在建議書分頁改段落 → `PATCH /api/proposals/{id}/sections/{sid}` → `apply_text(..., "advisor")` → 自動重跑合規檢查 → 回傳新的建議書與檢查結果。
 
 ## 5. 設定與外部服務
 
@@ -573,6 +577,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_wealth_compliance.py` | T-HN-020、T-HN-022 |
 | `backend/tests/test_wealth_numbers.py` | T-HN-021 |
 | `backend/tests/test_wealth_e2e.py` | T-HN-023～026、T-HN-028 |
+| `backend/tests/test_wealth_review.py` | T-HN-029 |
 | `backend/tests/test_wealth_no_llm.py` | T-HN-027 |
 | `backend/tests/test_wealth_real_data.py` | T-HN-018～020（真資料整條引擎） |
 | `scripts/eval_kb.py` | 檢索黃金集 recall@5（`run_checks.sh` 會跑） |

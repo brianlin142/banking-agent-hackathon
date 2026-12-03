@@ -66,7 +66,8 @@ class Proposal:
     compliance_history: list[dict] = field(default_factory=list)  # 只增不改
     revision_round: int = 0
     edits_since_check: bool = False
-    review: dict[str, Any] = field(default_factory=dict)
+    review: dict[str, Any] = field(default_factory=dict)          # 最近一次送出／覆核
+    review_history: list[dict] = field(default_factory=list)      # 歷次覆核決定（F-28），只增不改
 
     @classmethod
     def new(cls, customer_id: str, client_name: str, advisor_name: str, as_of: str) -> "Proposal":
@@ -93,7 +94,8 @@ class Proposal:
 
     # ---- 程式產生的段落 ----
     def cover_text(self) -> str:
-        return (f"示範銀行 投資建議書（草稿）\n客戶：{self.client_name}\n理財專員：{self.advisor_name}\n"
+        title = "示範銀行 投資建議書" + ("" if self.status == "approved" else "（草稿）")
+        return (f"{title}\n客戶：{self.client_name}\n理財專員：{self.advisor_name}\n"
                 f"資料日期：{self.as_of}\n文件編號：{self.proposal_id}\n狀態：{STATUS_LABELS[self.status]}\n"
                 f"{AI_DISCLAIMER}。本文件為黑客松示範，所有客戶、商品與市場資料皆為虛構。")
 
@@ -176,5 +178,5 @@ class Proposal:
             "plans": self.plans, "recommended_plan_id": self.recommended_plan_id,
             "compliance_history": self.compliance_history, "revision_round": self.revision_round,
             "unaddressed_warns": self.unaddressed_warns(), "citations": self.citations,
-            "fact_sources": self.fact_sources, "review": self.review,
+            "fact_sources": self.fact_sources, "review": self.review, "review_history": self.review_history,
         }

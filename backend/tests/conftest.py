@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import socket
 
 import pytest
 
 os.environ["LLM_PROVIDER"] = "mock"
+os.environ["AUDIT_LOG"] = os.path.join(tempfile.gettempdir(), "banking-agent-test-audit.jsonl")  # 測試不寫進 repo
 
 from fastapi.testclient import TestClient  # noqa: E402
 

@@ -6,6 +6,7 @@ import { CompliancePanel } from "./components/CompliancePanel";
 import { CustomerBar } from "./components/CustomerBar";
 import { KnowledgePanel } from "./components/KnowledgePanel";
 import { ProposalPanel } from "./components/ProposalPanel";
+import { ReviewPanel } from "./components/ReviewPanel";
 import { StepsPanel, type Turn } from "./components/StepsPanel";
 import { WealthClientList } from "./components/WealthClientList";
 import type {
@@ -45,6 +46,7 @@ export default function App() {
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>("steps");
   const [notice, setNotice] = useState("");
+  const [role, setRole] = useState<"advisor" | "supervisor">("advisor");
   const nextId = useRef(1);
   const wealth = workflowId === "wealth_proposal";
 
@@ -132,8 +134,16 @@ export default function App() {
     const next = wf as WorkflowId;
     const id = next === "wealth_proposal" ? DEFAULT_CLIENT : DEFAULT_CUSTOMER;
     setWorkflowId(next);
+    setRole("advisor");
     setCustomerId(id);
     startSession(id, next);
+  };
+
+  const switchRole = (r: "advisor" | "supervisor") => {
+    setRole(r);
+    setCitation(null);
+    // 切回理專時重抓建議書（主管可能剛核准或退回）
+    if (r === "advisor" && proposal) api.proposal(proposal.proposal_id).then(setProposal).catch(() => undefined);
   };
 
   const reset = async () => {
@@ -164,6 +174,8 @@ export default function App() {
         workflows={workflows}
         workflowId={workflowId}
         onWorkflow={switchWorkflow}
+        role={role}
+        onRole={switchRole}
       />
       <nav className="tabs">
         <button className={tab === "chat" ? "active" : ""} onClick={() => setTab("chat")}>
@@ -172,7 +184,7 @@ export default function App() {
         <button className={tab === "kb" ? "active" : ""} onClick={() => setTab("kb")}>
           知識庫
         </button>
-        {wealth && client && (
+        {wealth && role === "advisor" && client && (
           <span className="tab-context">
             目前客戶：<b>{client.name}</b>・{client.age} 歲・{client.risk_profile}型
           </span>
@@ -181,7 +193,16 @@ export default function App() {
       {tab === "kb" && (
         <KnowledgePanel docId={kbDoc.docId} highlight={kbDoc.highlight} onSelect={(docId) => setKbDoc({ docId, highlight: "" })} />
       )}
-      <div className={`layout${wealth ? " layout-wealth" : ""}`} hidden={tab !== "chat"}>
+      {tab === "chat" && wealth && role === "supervisor" && (
+        <div className="layout review-wrap">
+          <ReviewPanel onOpenCitation={setCitation} onOpenDoc={(d) => openDoc(d)}
+            onDecided={(p) => { if (proposal?.proposal_id === p.proposal_id) setProposal(p); }} />
+          {citation && (
+            <CitationDrawer citation={citation} onClose={() => setCitation(null)} onOpenDoc={(docId, h) => openDoc(docId, h)} />
+          )}
+        </div>
+      )}
+      <div className={`layout${wealth ? " layout-wealth" : ""}`} hidden={tab !== "chat" || (wealth && role === "supervisor")}>
         {wealth && <WealthClientList clients={wealthClients} selected={customerId} busy={busy} onSelect={switchCustomer} />}
         <ChatPanel
           items={items}

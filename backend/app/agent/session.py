@@ -58,6 +58,10 @@ class SessionManager:
         return next((s for s in list(self._sessions.values())
                      if s.proposal is not None and s.proposal.proposal_id == proposal_id), None)
 
+    def proposals(self) -> list:
+        """所有 session 裡的建議書（主管覆核清單用）。"""
+        return [s.proposal for s in list(self._sessions.values()) if s.proposal is not None]
+
     def clear(self) -> None:
         with self._lock:
             self._sessions.clear()

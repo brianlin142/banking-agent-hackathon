@@ -203,3 +203,27 @@ button.cite:hover { background: #cfe8de; }
   .topbar, .tabs, .client-list, .chat, .side-tabs, .p-head button, .link-button { display: none !important; }
   .layout, .layout-wealth { display: block; } .side-scroll { overflow: visible; }
 }
+
+/* F-28 主管覆核 */
+.review-wrap { display: block; position: relative; }
+.review-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr) minmax(340px, 34%); height: 100%; min-height: 0; }
+.review-doc { border-right: 1px solid var(--line); }
+.review-side h3 { margin: 4px 0 8px; font-size: 1rem; }
+.review-comment { width: 100%; font: inherit; padding: 6px; margin: 6px 0; box-sizing: border-box; }
+.review-note { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: #e8f0ff; color: #1d4ed8; font-size: 0.9rem; }
+.review-returned { background: var(--err-soft); color: var(--err); }
+.review-approved { background: var(--brand-soft); color: var(--brand); }
+.status-returned { background: var(--err-soft); color: var(--err); }
+.audit-list { padding-left: 18px; font-size: 0.85rem; line-height: 1.7; }
+@media (max-width: 1100px) { .review-layout { grid-template-columns: 1fr; } }
+
+/* 匯出 PDF：瀏覽器列印（A4、頁首客戶與文件編號、頁尾警語與頁碼） */
+@page { size: A4; margin: 22mm 16mm 24mm; @bottom-right { content: "第 " counter(page) " / " counter(pages) " 頁"; font-size: 9pt; color: #666; } }
+@media print {
+  .review-layout { display: block; }
+  .client-list, .review-side, .drawer, nav.tabs, .topbar, .p-edit, .p-data, .p-head button, .review-note { display: none !important; }
+  .review-doc, .side-scroll { border: 0; overflow: visible !important; height: auto !important; }
+  .side { display: block !important; }
+  .p-section { break-inside: avoid-page; }
+  body { font-size: 11pt; }
+}

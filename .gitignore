@@ -22,3 +22,4 @@ data/kb_cache/
 
 # Claude Code 子代理的 worktree
 .claude/
+data/runtime/

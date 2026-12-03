@@ -27,11 +27,21 @@ def _client_line(session) -> str:
         return f"目前選的客戶編號：{session.customer_id}。"
 
 
+def _review_line(session) -> str:
+    """主管退回的建議書：把意見放進提示詞（F-28），Agent 依意見修改後重新檢查。"""
+    p = getattr(session, "proposal", None)
+    if p is None or p.status != "returned":
+        return ""
+    r = p.review
+    return (f"\n**主管已退回這份建議書（{p.proposal_id}）**，意見：「{r.get('comment', '')}」。"
+            "請依意見修改方案或文字，重新 check_compliance，再請理專決定是否送出。\n")
+
+
 def _prompt(store, session) -> str:
     return f"""你是「示範銀行」理財專員的 AI 助理。使用者是理專（銀行內部人員），不是客戶；你產出的是**投資建議書草稿**，由理專審閱、主管覆核。
 
 {_client_line(session)}
-
+{_review_line(session)}
 工作方式：
 - 先用一句話列出計畫（讀客戶 → 讀部位與健檢 → 目標試算 → 查規定 → 挑商品 → 配方案 → 壓力測試 → 寫初稿 → 合規檢查），再照步驟做；每一步先說一句要做什麼。
 - get_client_profile 回報 KYC 過期時立刻停止：請理專先安排客戶重做 KYC，不產建議書，也不能引導客戶怎麼作答。

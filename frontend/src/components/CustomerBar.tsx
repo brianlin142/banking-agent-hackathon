@@ -13,9 +13,11 @@ interface Props {
   workflows: Workflow[];
   workflowId: string;
   onWorkflow: (id: string) => void;
+  role?: "advisor" | "supervisor";
+  onRole?: (role: "advisor" | "supervisor") => void;
 }
 
-export function CustomerBar({ customers, customerId, detail, health, busy, onSwitch, onReset, workflows, workflowId, onWorkflow }: Props) {
+export function CustomerBar({ customers, customerId, detail, health, busy, onSwitch, onReset, workflows, workflowId, onWorkflow, role = "advisor", onRole }: Props) {
   const wealth = workflowId === "wealth_proposal";
   return (
     <header className="topbar">
@@ -33,9 +35,13 @@ export function CustomerBar({ customers, customerId, detail, health, busy, onSwi
         </select>
       </label>
       {wealth ? (
-        <div className="accounts">
-          <span className="account-chip">理專：周理專（虛構）</span>
-        </div>
+        <label className="picker">
+          身分
+          <select value={role} disabled={busy} onChange={(e) => onRole?.(e.target.value as "advisor" | "supervisor")}>
+            <option value="advisor">理專：周理專（虛構）</option>
+            <option value="supervisor">主管：林主管（虛構）</option>
+          </select>
+        </label>
       ) : (
       <>
       <label className="picker">

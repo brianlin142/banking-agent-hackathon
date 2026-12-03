@@ -6,8 +6,9 @@ import { DataView } from "./DataView";
 
 // 右側「建議書」分頁（F-26）：即時預覽；程式產生的表格＋Agent 寫的文字；理專可以直接改文字，改完自動重跑檢查。
 
-function SectionView({ s, proposal, onOpenCitation, onChanged }: {
+function SectionView({ s, proposal, onOpenCitation, onChanged, readOnly }: {
   s: ProposalSection;
+  readOnly?: boolean;
   proposal: Proposal;
   onOpenCitation: (c: Citation) => void;
   onChanged: (p: Proposal, msg: string) => void;
@@ -64,7 +65,7 @@ function SectionView({ s, proposal, onOpenCitation, onChanged }: {
           ) : (
             s.writable && <p className="muted">（Agent 還沒寫這一段）</p>
           )}
-          {s.writable && !proposal.locked && (
+          {s.writable && !proposal.locked && !readOnly && (
             <button className="link-button" onClick={() => { setDraft(s.text); setEditing(true); }}>
               ✎ 修改這一段
             </button>
@@ -78,7 +79,37 @@ function SectionView({ s, proposal, onOpenCitation, onChanged }: {
   );
 }
 
-export function ProposalPanel({ proposal, onOpenCitation, onChanged }: {
+// 匯出 PDF（瀏覽器列印）：頁首客戶與文件編號、頁尾警語與頁碼，用 @page 邊距區塊（每頁都會印）
+const cssText = (s: string) => `"${s.replace(/["\\\n]/g, " ")}"`;
+function printPageStyle(p: Proposal): string {
+  const head = `示範銀行 投資建議書・${p.client_name}・文件編號 ${p.proposal_id}・${p.status_label}`;
+  const foot = "本建議書由 AI 輔助產生，經理財專員審閱。投資有風險，過去績效不代表未來表現。資料皆為虛構的示範資料。";
+  return `@page { @top-left { content: ${cssText(head)}; font-size: 9pt; color: #444; }
+    @bottom-left { content: ${cssText(foot)}; font-size: 8pt; color: #666; } }`;
+}
+
+function ReviewNote({ proposal }: { proposal: Proposal }) {
+  const r = proposal.review;
+  if (proposal.status === "returned")
+    return (
+      <div className="review-note review-returned">
+        <b>主管退回</b>（{r.reviewer}，{r.reviewed_at?.replace("T", " ")}）：{r.comment}
+        <div className="muted">請依意見修改（可以直接改段落，或請 Agent 修改），重新合規檢查後再送出。</div>
+      </div>
+    );
+  if (proposal.status === "approved")
+    return (
+      <div className="review-note review-approved">
+        <b>主管已核准</b>（{r.reviewer}，{r.reviewed_at?.replace("T", " ")}）{r.comment ? `：${r.comment}` : ""}
+      </div>
+    );
+  if (proposal.status === "pending_review")
+    return <div className="review-note">已送出主管覆核（{r.submitted_at?.replace("T", " ")}），等待主管決定；建議書已鎖定。</div>;
+  return null;
+}
+
+export function ProposalPanel({ proposal, onOpenCitation, onChanged, readOnly }: {
+  readOnly?: boolean;
   proposal: Proposal | null;
   onOpenCitation: (c: Citation) => void;
   onChanged: (p: Proposal, msg: string) => void;
@@ -87,6 +118,7 @@ export function ProposalPanel({ proposal, onOpenCitation, onChanged }: {
   const latest = proposal.compliance_history[proposal.compliance_history.length - 1];
   return (
     <div className="panel-pad proposal">
+      <style>{printPageStyle(proposal)}</style>
       <div className="p-head">
         <span className={`status status-${proposal.status}`}>{proposal.status_label}</span>
         <span className="muted">{proposal.proposal_id}</span>
@@ -95,11 +127,12 @@ export function ProposalPanel({ proposal, onOpenCitation, onChanged }: {
             合規：BLOCK {latest.block_count}・WARN {latest.warn_count}
           </span>
         )}
-        <button className="btn-secondary" onClick={() => window.print()}>列印</button>
+        <button className="btn-secondary" onClick={() => window.print()}>匯出 PDF／列印</button>
       </div>
+      <ReviewNote proposal={proposal} />
       {proposal.sections.map((s) => (
         <SectionView key={`${s.section_id}-${s.text.length}-${s.updated_by}`} s={s} proposal={proposal}
-          onOpenCitation={onOpenCitation} onChanged={onChanged} />
+          onOpenCitation={onOpenCitation} onChanged={onChanged} readOnly={readOnly} />
       ))}
     </div>
   );

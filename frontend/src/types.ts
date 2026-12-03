@@ -142,6 +142,44 @@ export interface Proposal {
   revision_round: number;
   unaddressed_warns: string[];
   citations: Record<string, KBPassage>;
+  review: ReviewInfo;
+  review_history: ReviewInfo[];
+}
+
+/** 送出／覆核資訊（F-28） */
+export interface ReviewInfo {
+  submitted_by?: string;
+  submitted_at?: string;
+  note?: string;
+  decision?: "approve" | "return";
+  comment?: string;
+  reviewer?: string;
+  reviewed_at?: string;
+}
+
+/** 主管覆核清單的一列（F-28） */
+export interface ReviewRow {
+  proposal_id: string;
+  customer_id: string;
+  client_name: string;
+  advisor_name: string;
+  status: string;
+  status_label: string;
+  submitted_at: string;
+  plan_name: string;
+  prr: number | null;
+  block_count: number | null;
+  warn_count: number | null;
+  warns: string[];
+}
+
+/** 稽核紀錄（只增不改） */
+export interface AuditEntry {
+  at: string;
+  actor: string;
+  action: string;
+  proposal_id: string;
+  detail: Record<string, unknown>;
 }
 
 export type AgentEvent =

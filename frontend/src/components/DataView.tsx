@@ -21,6 +21,10 @@ const LABELS: Record<string, string> = {
   projected_value: "預估終值", required_monthly_contribution: "所需每月投入", kyc: "KYC", customer_id: "客戶編號",
 };
 const label = (k: string) => LABELS[k] ?? k;
+const VALUE_LABELS: Record<string, string> = {
+  retirement_income: "退休提領", education: "教育金", growth: "資產成長", regular_saving: "定期儲蓄",
+  keep: "保留", new: "新增", historical: "歷史情境", hypothetical: "假設情境",
+};
 
 export function fmt(key: string, v: unknown): string {
   if (v === null || v === undefined) return "—";
@@ -29,6 +33,7 @@ export function fmt(key: string, v: unknown): string {
     return Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 2 });
   }
   if (typeof v === "boolean") return v ? "是" : "否";
+  if (typeof v === "string" && VALUE_LABELS[v]) return VALUE_LABELS[v];
   if (Array.isArray(v)) return v.map((x) => (typeof x === "object" && x !== null ? JSON.stringify(x) : String(x))).join("、");
   if (typeof v === "object") return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k} ${fmt(k, x)}`).join("、");
   return String(v);
