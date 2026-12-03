@@ -6,6 +6,8 @@
 - 單一文字塊超過上限時硬切，前後重疊 OVERLAP_CHARS。
 - 每份文件開頭的虛構資料聲明（> 本文件為…）每份都一樣，不切成段（同 ballast 不切頁首頁尾）。
 - 建索引用的文字＝「文件名 > 章節路徑」＋換行＋內文；顯示時只給內文。
+- 代碼從建索引用的文字抽（含文件名）：商品說明書的文件名有商品代號（例如「WP-007 示範…商品說明書」），
+  所以每一段都對得到 WP-007，不只內文剛好寫到代號的那幾段。
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 @dataclass
 class Passage:
-    id: str                 # 引用 ID：<doc_id>-<段號兩位數>
+    id: str                 # 引用 ID：<doc_id>-<段號兩位數>，例如 KB-POL-02-03、KB-PROD-WP007-02
     doc_id: str
     title: str
     category: str
@@ -131,12 +133,13 @@ def chunk_document(doc: KBDocument) -> list[Passage]:
         text = text.strip()
         if not text:
             return
+        index_text = f"{prefix(doc.title, heading_path)}\n{text}"
         out.append(Passage(
             id=f"{doc.doc_id}-{len(out) + 1:02d}", doc_id=doc.doc_id, title=doc.title,
             category=doc.category, audience=list(doc.audience), version=doc.version,
             effective_date=doc.effective_date, heading_path=list(heading_path), kind=kind,
-            text=text, text_index=f"{prefix(doc.title, heading_path)}\n{text}",
-            codes=extract_codes(text),
+            text=text, text_index=index_text,
+            codes=extract_codes(index_text),
         ))
 
     pending: list[_Block] = []

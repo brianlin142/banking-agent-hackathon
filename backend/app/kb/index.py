@@ -5,7 +5,7 @@ import math
 from collections import Counter
 
 from .chunker import Passage
-from .text import tokenize
+from .text import normalize_code, tokenize
 
 BM25_K1 = 1.5   # 工程預設
 BM25_B = 0.75   # 工程預設
@@ -50,8 +50,12 @@ class BM25Index:
 
 
 class CodeIndex:
+    """代碼精確比對。排序：命中的代碼數多的先；一樣多時，代碼就是文件本身編號的先（查 WP-007 時
+    KB-PROD-WP007 的段落排在只是提到 WP-007 的內規、FAQ 前面）；再依段落順序。"""
+
     def __init__(self, passages: list[Passage]):
         self.order = {p.id: i for i, p in enumerate(passages)}
+        self.doc_code = {p.id: normalize_code(p.doc_id) for p in passages}
         self.by_code: dict[str, list[str]] = {}
         for p in passages:
             for code in p.codes:
@@ -59,8 +63,10 @@ class CodeIndex:
 
     def search(self, codes: list[str], allowed: set[str] | None = None, limit: int = 10) -> list[str]:
         hits: Counter[str] = Counter()
+        owned: Counter[str] = Counter()
         for code in codes:
             for pid in self.by_code.get(code, []):
                 if allowed is None or pid in allowed:
                     hits[pid] += 1
-        return sorted(hits, key=lambda pid: (-hits[pid], self.order[pid]))[:limit]
+                    owned[pid] += self.doc_code[pid].endswith(code)
+        return sorted(hits, key=lambda pid: (-hits[pid], -owned[pid], self.order[pid]))[:limit]
