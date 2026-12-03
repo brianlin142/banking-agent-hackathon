@@ -1,4 +1,4 @@
-import type { AgentEvent, CustomerDetail, CustomerSummary, Health } from "./types";
+import type { AgentEvent, CustomerDetail, CustomerSummary, Health, KBDocDetail, KBDocSummary } from "./types";
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -18,6 +18,8 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ customer_id }),
     }).then((r) => json<{ session_id: string }>(r)),
+  kbDocs: () => fetch("/api/kb/docs").then((r) => json<KBDocSummary[]>(r)),
+  kbDoc: (docId: string) => fetch(`/api/kb/docs/${encodeURIComponent(docId)}`).then((r) => json<KBDocDetail>(r)),
   reset: () => fetch("/api/reset", { method: "POST" }).then((r) => json<{ status: string }>(r)),
 };
 

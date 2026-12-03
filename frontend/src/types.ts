@@ -50,6 +50,23 @@ export interface Citation {
   passage: KBPassage | null;
 }
 
+/** GET /api/kb/docs 的一筆（F-17） */
+export interface KBDocSummary {
+  doc_id: string;
+  title: string;
+  category: string;
+  audience: string[];
+  version: string;
+  effective_date: string;
+  passages: number;
+}
+
+/** GET /api/kb/docs/{doc_id}（F-17） */
+export interface KBDocDetail extends KBDocSummary {
+  body: string;
+  passage_list: { id: string; section: string }[];
+}
+
 export type AgentEvent =
   | { type: "turn_start"; provider: string; model: string }
   | { type: "thought"; text: string }

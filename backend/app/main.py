@@ -115,6 +115,30 @@ def decide(action_id: str, body: DecisionIn) -> StreamingResponse:
     return _stream(session, lambda: loop.resume(store, session, action_id, body.approve))
 
 
+def _doc_meta(kb, d) -> dict:
+    return {"doc_id": d.doc_id, "title": d.title, "category": d.category, "audience": d.audience,
+            "version": d.version, "effective_date": d.effective_date,
+            "passages": sum(1 for p in kb.passages if p.doc_id == d.doc_id)}
+
+
+@app.get("/api/kb/docs")
+def kb_docs() -> list[dict]:
+    """F-17：知識庫文件清單（只讀）。"""
+    kb = get_kb()
+    return [_doc_meta(kb, d) for d in kb.documents]
+
+
+@app.get("/api/kb/docs/{doc_id}")
+def kb_doc(doc_id: str) -> dict:
+    """F-17：一份文件的全文與段落清單（段落 id 對得上回覆裡的出處）。"""
+    kb = get_kb()
+    doc = next((d for d in kb.documents if d.doc_id == doc_id), None)
+    if doc is None:
+        raise HTTPException(404, f"沒有這份文件：{doc_id}")
+    passages = [{"id": p.id, "section": p.public()["section"]} for p in kb.passages if p.doc_id == doc_id]
+    return {**_doc_meta(kb, doc), "body": doc.body, "passage_list": passages}
+
+
 @app.post("/api/reset")
 def reset() -> dict:
     """F-08：假資料回到種子狀態、清空所有對話。"""

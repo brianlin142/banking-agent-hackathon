@@ -3,6 +3,7 @@ import { api, streamEvents } from "./api";
 import { ChatPanel } from "./components/ChatPanel";
 import { CitationDrawer } from "./components/CitationDrawer";
 import { CustomerBar } from "./components/CustomerBar";
+import { KnowledgePanel } from "./components/KnowledgePanel";
 import { StepsPanel, type Turn } from "./components/StepsPanel";
 import type { AgentEvent, ChatItem, Citation, CustomerDetail, CustomerSummary, Health, PendingCard } from "./types";
 
@@ -19,6 +20,8 @@ export default function App() {
   const [pending, setPending] = useState<PendingCard[]>([]);
   const [busy, setBusy] = useState(false);
   const [citation, setCitation] = useState<Citation | null>(null);
+  const [tab, setTab] = useState<"chat" | "kb">("chat");
+  const [kbDoc, setKbDoc] = useState({ docId: "KB-01", highlight: "" });
   const nextId = useRef(1);
 
   const refreshDetail = useCallback((id: string) => api.customer(id).then(setDetail).catch(() => setDetail(null)), []);
@@ -103,7 +106,18 @@ export default function App() {
         onSwitch={switchCustomer}
         onReset={reset}
       />
-      <div className="layout">
+      <nav className="tabs">
+        <button className={tab === "chat" ? "active" : ""} onClick={() => setTab("chat")}>
+          對話
+        </button>
+        <button className={tab === "kb" ? "active" : ""} onClick={() => setTab("kb")}>
+          知識庫
+        </button>
+      </nav>
+      {tab === "kb" && (
+        <KnowledgePanel docId={kbDoc.docId} highlight={kbDoc.highlight} onSelect={(docId) => setKbDoc({ docId, highlight: "" })} />
+      )}
+      <div className="layout" hidden={tab !== "chat"}>
         <ChatPanel
           items={items}
           pending={pending}
@@ -115,7 +129,16 @@ export default function App() {
         />
         <div className="side">
           <StepsPanel turns={turns} />
-          {citation && <CitationDrawer citation={citation} onClose={() => setCitation(null)} />}
+          {citation && (
+            <CitationDrawer
+              citation={citation}
+              onClose={() => setCitation(null)}
+              onOpenDoc={(docId, highlight) => {
+                setKbDoc({ docId, highlight });
+                setTab("kb");
+              }}
+            />
+          )}
         </div>
       </div>
     </div>

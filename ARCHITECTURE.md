@@ -94,7 +94,7 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `backend/app/` | 後端 package | |
 | `backend/app/__init__.py` | package 標記 | 空檔 |
-| `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON）、`POST /api/reset`；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
+| `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
 | `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`（含 `data_dir`、`kb_dir`、`static_dir`）；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
 
 ### backend/app/agent/
@@ -134,6 +134,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/kb/rrf.py` | 融合 | `rrf_scores`、`rrf_fuse`（`RRF_K=60`），抄自 ballast 的 `backend/app/rag/rrf.py`，型別改成 str |
 | `backend/app/kb/search.py` | 檢索（F-11） | `KnowledgeBase.from_dirs(*dirs)`；`search(query, category, audience)`：BM25 取 `BM25_TOP=20`＋代碼比對取 `CODE_TOP=10` → RRF → 前 `TOP_K=5`；category／audience 不是已知值就忽略不篩。找不到判斷：有代碼命中，或 BM25 有結果且查詢詞的 idf 加權覆蓋率 ≥ `NOT_FOUND_COVERAGE=0.4`。`get_kb()`（快取）、`set_kb()`（測試換知識庫）、`search()`；回傳 `SearchResult`（found、passages、coverage、各路命中） |
 | `backend/app/kb/citations.py` | 引用檢查（F-14） | `find_citations(text)`：只認方括號內的 `KB-\d{2}-\d{2}`，去重保序；`validate_citations(text, known)` → `[{id, valid, passage}]`，`known` 是這一輪搜到的段落 |
+| `backend/app/kb/vectors.py` | 向量召回（F-16，**尚未接上檢索**） | `build_vector_index(passages, embed, model, cache_dir)`：段落向量經閘道 `embed()` 算，快取在 `data/kb_cache/<模型>.json`（依段落文字 hash 判斷要不要重算）；`VectorIndex.search(query, allowed, limit)` 用 cosine。目前 `search.py` 還沒呼叫它 |
 | `backend/app/kb/golden.py` | 評測（F-15） | `load_golden(path)`、`evaluate(kb, rows)` → recall@5、找不到題答對數、逐題明細 |
 
 ### backend/app/llm/
@@ -144,8 +145,8 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `backend/app/llm/` | LLM 閘道 | |
 | `backend/app/llm/__init__.py` | package 標記 | 空檔 |
-| `backend/app/llm/gateway.py` | 閘道 | `build_provider(settings)` 依 `LLM_PROVIDER` 延遲 import provider；`LLMGateway.complete(system, messages, tools)` 把供應商錯誤包成 `LLMError`；`get_gateway()`（快取單例）、`reset_gateway()`；狀態：完成 |
-| `backend/app/llm/types.py` | 共用型別 | `ToolSpec`、`ToolCall`、`LLMResponse`（content／text／thoughts／tool_calls／stop_reason）、`LLMError`、`Provider` 介面；對話格式統一用 Anthropic content blocks；狀態：完成 |
+| `backend/app/llm/gateway.py` | 閘道 | `build_provider(settings)` 依 `LLM_PROVIDER` 延遲 import provider；`LLMGateway.complete(system, messages, tools)` 把供應商錯誤包成 `LLMError`；`embed(texts, kind)`（F-16）：provider 沒有 embedding 或沒設模型時丟 `EmbeddingUnsupported`；`get_gateway()`（快取單例）、`reset_gateway()`；狀態：完成 |
+| `backend/app/llm/types.py` | 共用型別 | `ToolSpec`、`ToolCall`、`LLMResponse`（content／text／thoughts／tool_calls／stop_reason）、`LLMError`、`EmbeddingUnsupported`、`Provider` 介面；對話格式統一用 Anthropic content blocks；狀態：完成 |
 
 ### backend/app/llm/providers/
 
@@ -155,7 +156,7 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `backend/app/llm/providers/` | provider | |
 | `backend/app/llm/providers/__init__.py` | package 標記 | 空檔 |
-| `backend/app/llm/providers/bedrock_provider.py` | AWS Bedrock | `BedrockProvider.complete()`：`boto3.client("bedrock-runtime").converse()`＋`toolConfig`；`_to_converse_messages()` 把內部格式轉成 Converse 格式（丟掉 thinking）；憑證過期回清楚的錯誤訊息；狀態：完成，**尚未用真的 Workshop 憑證測過**（模型 ID 待確認） |
+| `backend/app/llm/providers/bedrock_provider.py` | AWS Bedrock | `BedrockProvider.complete()`：`boto3.client("bedrock-runtime").converse()`＋`toolConfig`；`_to_converse_messages()` 把內部格式轉成 Converse 格式（丟掉 thinking）；`embed()` 用 `invoke_model`（Cohere Embed 一次 96 段、Titan 一次一段；模型 ID 來自 `BEDROCK_EMBED_MODEL_ID`）；憑證過期回清楚的錯誤訊息；狀態：完成，**尚未用真的 Workshop 憑證測過**（模型 ID 待確認） |
 | `backend/app/llm/providers/anthropic_provider.py` | Anthropic API（備用） | `AnthropicProvider.complete()`：`client.beta.messages.create`，adaptive thinking（摘要顯示在步驟面板）、`output_config.effort`、server-side fallback（`fallbacks="default"`）；回傳的 content blocks 原樣存回對話；狀態：完成，**尚未用真金鑰測過** |
 | `backend/app/llm/providers/mock_provider.py` | 離線劇本（鐵律 2） | `MockProvider.complete()`：`_plan()` 依關鍵字決定工具順序——有轉帳動作（`_TRANSFER_ACTION`：轉/匯＋金額、轉給…）：餘額→收款人→轉帳；問規定（`KB_KEYWORDS`）：把問題拆成子問題（`_sub_questions()`），每個子問題呼叫一次 `search_bank_docs`；支出：交易→統計；交易；餘額。一次回一個工具呼叫，全部完成後 `_compose_reply()` 整理回覆；知識庫回覆由 `_kb_reply()` 取第一段的摘要（`_snippet()`）並標 `[段落 id]`，找不到就回 `NOT_FOUND_REPLY`；使用者取消就停；狀態：**假模型**，完成 |
 
@@ -195,6 +196,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_kb_mock_e2e.py` | T-HN-012 | 斷網 mock：問規定 → 呼叫 search_bank_docs → `message` 事件的 citations 都有效且是這一輪搜到的；找不到題回「沒有這項資訊」且沒有出處；有轉帳動作的句子仍走轉帳 |
 | `backend/tests/test_citations.py` | T-HN-013 | 只認方括號內的 ID（含一個括號多個 ID）；這一輪沒搜到的 ID 標 `valid=False` |
 | `backend/tests/test_kb_injection.py` | T-HN-014 | 用 `set_kb()` 加入 `fixtures/` 的注入文件：給模型的文字裡標籤不會被提早關閉、mock 不會因文件內容去轉帳、資料不變 |
+| `backend/tests/test_kb_api.py` | T-HN-009（瀏覽 API 部分） | `GET /api/kb/docs` 列出 12 份文件；段落 id 對得上引用 ID；不存在的文件 404 |
 | `backend/tests/test_rrf.py` | T-HN-015 | RRF 分數公式、多路都排前面的會勝出、結果與名稱及雜湊順序無關 |
 
 ### backend/tests/fixtures/
@@ -268,7 +270,7 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `frontend/src/` | 前端原始碼 | |
 | `frontend/src/main.tsx` | React 掛載點 | |
-| `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、customers、customerId、detail、sessionId、items（對話，助理訊息帶 citations）、turns（步驟）、pending（確認卡）、busy、citation（打開中的出處）；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`、`reset()`；每輪結束重抓帳戶餘額 |
+| `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、customers、customerId、detail、sessionId、items（對話，助理訊息帶 citations）、turns（步驟）、pending（確認卡）、busy、citation（打開中的出處）、tab（對話／知識庫）、kbDoc；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`、`reset()`；每輪結束重抓帳戶餘額 |
 | `frontend/src/api.ts` | API 呼叫 | `api.health/customers/customer/createSession/reset`；`streamEvents(url, body, onEvent)` 逐行讀 NDJSON |
 | `frontend/src/types.ts` | 型別 | `AgentEvent`（對應 loop.py 的事件）、`ChatItem`、`PendingCard`、`KBPassage`、`Citation` 等 |
 | `frontend/src/styles.css` | 樣式 | 左右兩欄、窄螢幕改上下；出處標籤 `.cite`／`.cite-invalid`、抽屜 `.drawer`（蓋在步驟面板上） |
@@ -282,7 +284,9 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/components/` | 元件 | |
 | `frontend/src/components/ChatPanel.tsx` | 左側對話區（F-05） | 對話泡泡（助理訊息用 `CitedText`）、確認卡、範例問題按鈕（個人／企業不同，各含知識庫問題）、輸入框 |
 | `frontend/src/components/CitedText.tsx` | 出處標籤（F-13） | 把回覆裡方括號內的 `KB-xx-yy` 換成標籤：有效的可點、無效的灰色「出處無效」 |
-| `frontend/src/components/CitationDrawer.tsx` | 出處抽屜（F-13） | 右側蓋在步驟面板上：文件名、doc_id、版本、生效日、章節、標亮的段落原文（`PassageBody` 把 markdown 表格畫成表格） |
+| `frontend/src/components/CitationDrawer.tsx` | 出處抽屜（F-13） | 右側蓋在步驟面板上：文件名、doc_id、版本、生效日、章節、標亮的段落原文（用 `Markdown`）；「看整份文件 →」切到知識庫分頁並標亮該段 |
+| `frontend/src/components/KnowledgePanel.tsx` | 知識庫分頁（F-17） | 左：文件清單（分類、對象、版本、生效日）；右：全文（`Markdown`）與段落 id 標籤；`highlight` 標亮從出處跳過來的段落 |
+| `frontend/src/components/Markdown.tsx` | 小型 markdown 顯示 | 標題、表格、條列、引用、段落；不解析 HTML |
 | `frontend/src/components/StepsPanel.tsx` | 右側 Agent 步驟面板（F-05） | `StepsPanel`、`TOOL_LABELS`（工具中文名）；每個工具呼叫顯示參數（`search_bank_docs` 只顯示查詢字串）與結果摘要（知識庫列命中段落 id）；自動捲到底 |
 | `frontend/src/components/ConfirmCard.tsx` | 確認卡（F-06） | 欄位表＋「取消」「確認執行」 |
 | `frontend/src/components/CustomerBar.tsx` | 上方列（F-08） | 示範客戶下拉、帳戶餘額、目前 LLM、重置 Demo |
@@ -430,6 +434,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `HOST_PORT` | 主機 port（只綁 127.0.0.1）；沒填 = 3300 | `compose.yaml`、`scripts/deploy.sh` |
 | `DATA_DIR` | 種子資料位置；沒填 = `data/seed` | `config.py`（測試或特殊情況用） |
 | `KB_DIR` | 知識庫文件位置；沒填 = `data/kb` | `config.py` → `kb/search._default_kb()` |
+| `KB_CACHE_DIR` | 向量快取位置；沒填 = `data/kb_cache`（不進 git） | `config.py`（F-16，尚未使用） |
+| `BEDROCK_EMBED_MODEL_ID` | Bedrock embedding 模型 ID（F-16，選填；沒填 = 只用兩路召回） | `config.py` → `bedrock_provider.embed()` |
 | `STATIC_DIR` | 前端 build 位置；沒填 = `frontend/dist` | `config.py` |
 | `DEPLOY_HOST`、`REPO_URL` | 覆寫部署目標 | `scripts/deploy_remote.sh` |
 
@@ -477,6 +483,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_citations.py` | T-HN-013 |
 | `backend/tests/test_kb_injection.py` | T-HN-014 |
 | `backend/tests/test_rrf.py` | T-HN-015 |
+| `backend/tests/test_kb_api.py` | T-HN-009（瀏覽 API） |
 | `scripts/eval_kb.py` | 檢索黃金集 recall@5（`run_checks.sh` 會跑） |
 
 本機怎麼跑：

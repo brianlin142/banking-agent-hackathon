@@ -16,3 +16,6 @@ frontend/dist/
 # 系統
 .DS_Store
 *.tsbuildinfo
+
+# 知識庫向量快取（F-16／F-30）
+data/kb_cache/

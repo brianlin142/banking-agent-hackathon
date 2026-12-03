@@ -153,7 +153,7 @@ Bedrock 的模型 ID 與 region 是環境變數 `BEDROCK_MODEL_ID`、`AWS_REGION
 | T-HN-006 | 沒有洩漏金鑰 | repo 裡沒有 `.env`、沒有看起來像金鑰的字串（自動化檢查） |
 | T-HN-007 | 伺服器隔離 | 部署後 ballast 的 3000、3100 與 radar 的 3200 仍正常回應；`banking-agent-hackathon` 只監聽 127.0.0.1 |
 | T-HN-008 | ARCHITECTURE 涵蓋 | `scripts/check_architecture.py` 通過 |
-| T-HN-009 | 知識庫載入與切段 | `data/kb/` 每份文件都能解析，front matter 六個欄位齊全、`doc_id` 不重複；每段都有引用 ID、文件名、章節路徑、內文；段落長度不超過上限；表格沒有被切斷（每段的表格都有表頭） |
+| T-HN-009 | 知識庫載入、切段與瀏覽 API | `data/kb/` 每份文件都能解析，front matter 六個欄位齊全、`doc_id` 不重複；每段都有引用 ID、文件名、章節路徑、內文；段落長度不超過上限；表格沒有被切斷（每段的表格都有表頭）；`GET /api/kb/docs`、`/api/kb/docs/{doc_id}`（F-17）回傳的段落 id 與引用 ID 一致 |
 | T-HN-010 | 檢索命中率 | 跑 `kb_golden.jsonl` 的 17 題有答案題，正確文件出現在前 5 段的比率 ≥ 90%（工程預設）；離線、不需要金鑰 |
 | T-HN-011 | 找不到 | 黃金集的 3 題無答案題都回 `not_found` |
 | T-HN-012 | mock 知識問答端到端 | `LLM_PROVIDER=mock`、斷網，問「跨行轉帳手續費多少？」：Agent 呼叫 `search_bank_docs`，回覆含至少一個引用 ID，而且該 ID 存在於這一輪的搜尋結果 |
