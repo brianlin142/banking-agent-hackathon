@@ -44,8 +44,8 @@ def test_T_HN_031_statement_card_offline(client, no_network, tmp_uploads):
     c = card["card"]
     assert c["title"] == "核對文件判讀結果" and c["notice"] == "請勿上傳真實個資"
     rows = c["editable"]["rows"]
-    assert len(rows) == 4 and rows[0]["name"].startswith("示範台灣高股息")
-    blurry = rows[2]
+    assert len(rows) == 4 and rows[0]["name"] == "示範單一國家新興股票基金"
+    blurry = rows[1]
     assert blurry["market_value"] is None and blurry["confidence"] == "低"
     events = events_of(client.post(f"/api/actions/{card['action_id']}", json={"session_id": sid, "approve": True}))
     res = next(e for e in events if e["type"] == "tool_result" and e["tool"] == "extract_document")
@@ -64,20 +64,20 @@ def test_T_HN_032_not_written_before_confirm(client, no_network, tmp_uploads):
 def test_T_HN_032_edited_values_win(client, no_network, tmp_uploads):
     sid, fid, card = ask_card(client)
     rows = [dict(r) for r in card["card"]["editable"]["rows"]]
-    rows[2]["market_value"] = "201,250"   # 理專補上看不清楚的市值
-    rows[0]["units"] = 11000              # 理專改單位數
+    rows[1]["market_value"] = "1,200,000"  # 理專補上看不清楚的市值
+    rows[0]["units"] = 150000              # 理專改單位數
     events = events_of(client.post(f"/api/actions/{card['action_id']}",
                                    json={"session_id": sid, "approve": True, "edits": {"rows": rows}}))
     res = next(e for e in events if e["type"] == "tool_result" and e["tool"] == "extract_document")["result"]
     assert res["edited"] is True
     held = sessions.get(sid).external_holdings
-    assert held[2]["market_value"] == 201250 and held[0]["units"] == 11000
+    assert held[1]["market_value"] == 1200000 and held[0]["units"] == 150000
     assert all(h["confirmed_by"] == "advisor" and h["file_id"] == fid for h in held)
-    assert res["total_market_value_twd"] == 456000 + 312800 + 201250   # USD 那筆不算進台幣合計
+    assert res["total_market_value_twd"] == 4000000 + 1200000 + 500000   # USD 那筆不算進台幣合計
     # 之後讀客戶資料會帶出確認過的他行部位
     from app.tools.registry import ToolContext, load_tools
     prof = load_tools()["get_client_profile"].handler({}, ToolContext(store=None, customer_id="W001", session=sessions.get(sid)))
-    assert prof["external_holdings"][2]["market_value"] == 201250
+    assert prof["external_holdings"][1]["market_value"] == 1200000
 
 
 def test_T_HN_032_cancel_writes_nothing(client, no_network, tmp_uploads):
@@ -90,7 +90,7 @@ def test_T_HN_032_cancel_writes_nothing(client, no_network, tmp_uploads):
 def test_T_HN_032_bad_number_rejected(client, no_network, tmp_uploads):
     sid, fid, card = ask_card(client)
     rows = [dict(r) for r in card["card"]["editable"]["rows"]]
-    rows[1]["market_value"] = "三十萬"
+    rows[2]["market_value"] = "五十萬"
     events = events_of(client.post(f"/api/actions/{card['action_id']}",
                                    json={"session_id": sid, "approve": True, "edits": {"rows": rows}}))
     res = next(e for e in events if e["type"] == "tool_result" and e["tool"] == "extract_document")

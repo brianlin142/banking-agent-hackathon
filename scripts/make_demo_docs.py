@@ -1,8 +1,9 @@
-"""產生 F-31 示範用的他行對帳單圖片（虛構）：data/demo/statement_wang.png。
+"""產生 demo 文件（README 12.5）：F-31 示範用的他行基金對帳單圖片 data/demo/statement_wang.png。
 
-全部是虛構資料（示範證券、虛構商品），只給 demo 上傳用；mock 模式依檔名或 sha256 對到
-data/demo/fixtures/statement_wang.json。第 3 筆的市值故意弄糊，示範「低信心欄位標黃」。
-執行：uv run --with pillow python scripts/make_demo_statement.py
+全部虛構（示範證券、示範商品、浮水印「模擬資料」），持有部位跟王建民（虛構，W001）的設定一致：
+一半壓在 RR5 示範單一國家新興股票基金。mock 模式依檔名或 sha256 對到 data/demo/fixtures/statement_wang.json。
+第 2 筆的市值故意弄糊，示範「低信心欄位標黃、理專補值」。
+執行：python scripts/make_demo_docs.py（需要 Pillow，在 backend/requirements-dev.txt）
 """
 from __future__ import annotations
 
@@ -18,10 +19,11 @@ FIXTURE = ROOT / "data" / "demo" / "fixtures" / "statement_wang.json"
 FONTS = ["/System/Library/Fonts/Hiragino Sans GB.ttc", "/System/Library/Fonts/STHeiti Medium.ttc",
          "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"]
 
-ROWS = [("示範台灣高股息 ETF（虛構）", "D0056", "12,000", "456,000", "TWD"),
-        ("示範美國公債基金（虛構）", "DF-201", "3,200.5", "312,800", "TWD"),
-        ("示範亞洲科技基金（虛構）", "DF-388", "1,150", "■■■,■■0", "TWD"),
-        ("示範美元貨幣基金（虛構）", "DF-910", "5,000", "5,120", "USD")]
+ROWS = [("示範單一國家新興股票基金", "WP-019", "152,380.9", "4,000,000", "TWD"),
+        ("示範全球投資等級債券基金", "WP-004", "98,522.2", "1,2■■,■■0", "TWD"),
+        ("示範台幣貨幣市場基金", "WP-001", "45,248.9", "500,000", "TWD"),
+        ("美元活期存款", "—", "—", "3,200", "USD")]
+BLUR_ROW = 2  # 第幾列（表頭後第 2 列）的市值弄糊
 
 
 def font(size: int) -> ImageFont.FreeTypeFont:
@@ -36,7 +38,7 @@ def main() -> None:
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, 1200, 90], fill="#1f4e79")
     d.text((40, 22), "示範證券（虛構） 客戶月對帳單", font=font(36), fill="white")
-    d.text((40, 120), "對帳日期：2026-11-30", font=font(24), fill="#333")
+    d.text((40, 120), "對帳日期：2026-11-30　（參考市值已換算新台幣，美元存款除外）", font=font(24), fill="#333")
     d.text((40, 156), "戶名：王＊民（虛構）　帳號：9999-****-0001（虛構）", font=font(24), fill="#333")
     heads, xs = ["商品名稱", "代碼", "單位數", "參考市值", "幣別"], [40, 520, 680, 860, 1060]
     y = 220
@@ -48,10 +50,16 @@ def main() -> None:
         for x, v in zip(xs, row):
             d.text((x, y), v, font=font(24), fill="#111")
         d.line([30, y + 46, 1170, y + 46], fill="#ddd", width=1)
-    # 第 3 筆市值弄糊（示範看不清楚 → null、低信心）
-    box = (850, 220 + 64 * 3 - 6, 1050, 220 + 64 * 3 + 40)
+    # 第 2 筆市值弄糊（示範看不清楚 → null、低信心）
+    box = (850, 220 + 64 * BLUR_ROW - 6, 1050, 220 + 64 * BLUR_ROW + 40)
     img.paste(img.crop(box).filter(ImageFilter.GaussianBlur(5)), box[:2])
-    d.text((40, 640), "本對帳單為虛構示範資料，僅供黑客松展示，非真實文件。", font=font(20), fill="#a00")
+    # 浮水印「模擬資料」
+    mark = Image.new("RGBA", (900, 220), (0, 0, 0, 0))
+    ImageDraw.Draw(mark).text((20, 20), "模擬資料", font=font(150), fill=(200, 0, 0, 45))
+    mark = mark.rotate(18, expand=True)
+    img.paste(mark, (170, 170), mark)
+    d = ImageDraw.Draw(img)
+    d.text((40, 640), "本對帳單為虛構示範資料（模擬資料），僅供黑客松展示，非真實文件。", font=font(20), fill="#a00")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     img.save(OUT, optimize=True)
     sha = hashlib.sha256(OUT.read_bytes()).hexdigest()

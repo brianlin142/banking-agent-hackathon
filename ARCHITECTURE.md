@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋兩個流程（R 零售示範、B 理專財管建議書）＋工具註冊表＋記憶體中的假銀行／財管資料＋財管計算與合規引擎＋文件知識庫檢索）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-04
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`0e89e1d`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`2376f50`
 
 ## 1. 鳥瞰
 
@@ -293,7 +293,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_wealth_review.py` | T-HN-029 | 覆核清單；退回沒意見回 400、退回後解鎖且意見進 Agent 提示詞；核准後「已核准」、稽核紀錄（記憶體與檔案）有 submit→approve、不能再覆核；`audit.py` 只有 4 個函式、沒有修改刪除 |
 | `backend/tests/cloud_helpers.py` | AWS 測試共用 | `StubbedClients`（botocore Stubber 假 client，假憑證、不連網）、`streaming()`、`aws_cloud()`／`mock_cloud()`（指到 tmp 快取）、`USAGE` |
 | `backend/tests/test_cloud_gateway.py` | T-HN-030、038 | boto3 只在允許位置、cloud 沒有模型呼叫、mock 不載入 boto3；憑證過期：有 fixture 標「示範結果（AWS 呼叫失敗）」＋原因、沒有就丟錯（工具回 BankError）、狀態 API 該服務紅燈 |
-| `backend/tests/test_doc_extract.py` | T-HN-031（對帳單）、T-HN-032 | 斷網 mock：上傳示範對帳單 → 核對卡（4 筆、第 3 筆市值 null 低信心）→ 確認寫入；確認前 `external_holdings` 是空的；改過的值為準（台幣合計不含 USD）且 `get_client_profile` 帶出；取消不寫入；不合法數字不寫入；`_parse()` 擋非 JSON |
+| `backend/tests/test_doc_extract.py` | T-HN-031（對帳單）、T-HN-032 | 斷網 mock：上傳示範對帳單 → 核對卡（4 筆、第 2 筆市值 null 低信心）→ 確認寫入；確認前 `external_holdings` 是空的；改過的值為準（台幣合計不含 USD）且 `get_client_profile` 帶出；取消不寫入；不合法數字不寫入；`_parse()` 擋非 JSON |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_cloud_guardrails.py` | T-HN-034 | 合規檢查第二層：王建民建議書 GR-OUTPUT 通過、PATCH「穩賺不賠」→ R-W13＋GR-OUTPUT 都 BLOCK；mock 結果對照 `guardrails_demo.json`；禁止用語只讀 `policy.json`；假身分證遮蔽；乾淨文字通過；Stubber：`GUARDRAIL_INTERVENED` 回原因；policy 符合 AWS 長度與格式限制 |
 | `backend/tests/test_cloud_scripts.py` | T-HN-035、036 | Stubber 跑 `aws_setup.py`：`PutPublicAccessBlock` 四項 true、加密、生命週期 1 天、可重複執行、程式沒有公開 ACL；`aws_check.py` 給假憑證：輸出不含憑證值、各狀態正確 |
@@ -315,8 +315,8 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `data/` | 資料 | |
-| `data/demo/` | AWS 服務的示範資料（F-30） | `statement_wang.png`：虛構示範對帳單（`scripts/make_demo_statement.py` 產生，第 3 筆市值故意模糊）；示範錄音還沒有 |
-| `data/demo/statement_wang.png` | F-31 示範對帳單 | 虛構（示範證券、虛構商品），demo 上傳用 |
+| `data/demo/` | AWS 服務的示範資料（F-30） | `statement_wang.png`：虛構示範對帳單（`scripts/make_demo_docs.py` 產生，持有部位跟王建民一致，第 2 筆市值故意模糊，浮水印「模擬資料」）；示範錄音還沒有 |
+| `data/demo/statement_wang.png` | F-31 示範對帳單 | 虛構（示範證券），王建民的 3 檔基金＋美元活存，demo 上傳用 |
 | `data/demo/fixtures/` | 示範結果 [整批] | `transcript_meeting_wang.json`（王建民面談逐字稿 12 段，`default: true`）、`sentiment_meeting_wang.json`（客戶發言情緒）、`statement_wang.json`（示範對帳單判讀結果，`kind: statement`、`default: true`，match 檔名與圖片 sha256）、`guardrails_demo.json`（4 個案例：禁止用語＋假身分證、拒絕主題、乾淨、注入；T-HN-034 比對 mock 結果）；格式 `{note, kind, match{filenames, sha256}, default, result}`，見 `cloud/fixtures.py` |
 | `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；30 題：27 題有答案（含商品代號題）、3 題找不到 |
 | `data/kb/` | 財管文件知識庫 [整批] | 35 份虛構文件 `KB-類別-編號_名稱.md`（內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ），只有這個資料夾會被索引。格式見第 3 節 |
@@ -416,7 +416,7 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `scripts/` | 腳本 | |
 | `scripts/generate_data.py` | 產生假資料（F-04） | `build(seed)`、`write(data, out)`；參數 `--seed`、`--out`；期間 2026-06-01～2026-11-30；個人 20、企業 10 |
-| `scripts/make_demo_statement.py` | 產生示範對帳單圖片（F-31） | PIL＋系統中文字型畫 `data/demo/statement_wang.png`，第 3 筆市值模糊；把圖片 sha256 寫回 `statement_wang.json`；執行 `uv run --with pillow python scripts/make_demo_statement.py` |
+| `scripts/make_demo_docs.py` | 產生 demo 文件（F-31，README 12.5） | Pillow＋系統中文字型畫 `data/demo/statement_wang.png`（王建民的部位、第 2 筆市值模糊、浮水印「模擬資料」）；把圖片 sha256 寫回 `statement_wang.json`；Pillow 在 `backend/requirements-dev.txt` |
 | `scripts/generate_wealth_data.py` | 產生財管假資料（F-20） | 參數 `--seed`、`--out`；輸出 `data/wealth/` 7 個 JSON（模擬月報酬，非真實市場） |
 | `scripts/aws_setup.py` | 建 AWS 資源（F-36） | `ensure_bucket()`（沿用 `S3_BUCKET` 或同前綴，沒有才建 `banking-agent-hackathon-<帳號後 6 碼>-<隨機 4 碼>`，BucketOwnerEnforced）、`secure_bucket()`（封鎖公開存取四項、SSE-S3、生命週期 1 天）、`ensure_guardrail()`（依 `guardrail_policy` 建或更新、等 READY、發布版本）；印出要填的 `.env` 欄位；不印憑證 |
 | `scripts/aws_check.py` | 檢查 AWS 服務（F-36） | `run_checks()` 用 `cloud/checks.py`；印「服務｜可用／被擋／未設定／憑證過期｜說明」；憑證不對就不再試其他服務；**絕不印憑證值**（T-HN-036） |
