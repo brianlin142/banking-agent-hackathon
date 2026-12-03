@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋兩個流程（R 零售示範、B 理專財管建議書）＋工具註冊表＋記憶體中的假銀行／財管資料＋財管計算與合規引擎＋文件知識庫檢索）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-04
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`258e80a`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`62bf863`
 
 ## 1. 鳥瞰
 
@@ -177,7 +177,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/llm/providers/bedrock_provider.py` | AWS Bedrock | `BedrockProvider.complete()`：`boto3.client("bedrock-runtime").converse()`＋`toolConfig`；`_to_converse_messages()` 把內部格式轉成 Converse 格式（丟掉 thinking；F-31 的 image／document block 轉成 Converse 的 `image`／`document` bytes）；`embed()` 用 `invoke_model`（Cohere Embed 一次 96 段、Titan 一次一段；模型 ID 來自 `BEDROCK_EMBED_MODEL_ID`）；憑證過期回清楚的錯誤訊息；狀態：完成，**尚未用真的 Workshop 憑證測過**（模型 ID 待確認） |
 | `backend/app/llm/providers/anthropic_provider.py` | Anthropic API（備用） | `AnthropicProvider.complete()`：`client.beta.messages.create`，adaptive thinking（摘要顯示在步驟面板）、`output_config.effort`、server-side fallback（`fallbacks="default"`）；回傳的 content blocks 原樣存回對話；狀態：完成，**尚未用真金鑰測過** |
 | `backend/app/llm/providers/mock_provider.py` | 離線劇本（鐵律 2） | `MockProvider.complete()`：`_plan()` 依關鍵字決定工具順序——有轉帳動作（`_TRANSFER_ACTION`：轉/匯＋金額、轉給…）：餘額→收款人→轉帳；問規定（`KB_KEYWORDS`）：把問題拆成子問題（`_sub_questions()`），每個子問題呼叫一次 `search_bank_docs`；支出：交易→統計；交易；餘額。一次回一個工具呼叫，全部完成後 `_compose_reply()` 整理回覆；知識庫回覆由 `_kb_reply()` 取第一段的摘要（`_snippet()`）並標 `[段落 id]`，找不到就回 `NOT_FOUND_REPLY`；使用者取消就停；沒有工具且訊息有圖片／PDF 時 `_vision_reply()` 依 sha256 或檔名回 `kind=statement` fixture 的 JSON（F-31 看圖）；工具清單有 `check_compliance`（流程 B）時改走 `mock_wealth.py`；狀態：**假模型**，完成 |
-| `backend/app/llm/providers/mock_wealth.py` | 流程 B 離線劇本（F-27） | `WealthScript.next()`：「送出」→ `submit_for_review`；「建議書／規劃／面談／健檢／準備／部位」→ 依客戶跑劇本；F-29：「蒙地卡羅／成功機率」→ `get_proposal` → `plan_goal(method=monte_carlo)`；「不想碰海外」→ 用 `DOMESTIC_PLANS`（只投資台灣）重新配置 → 壓力測試 → 重寫 4～6 段 → 檢查（WARN 寫第 7 段再檢查）；「客戶版／面談重點」→ `get_proposal` → 寫 `client_summary`、`talking_points`；問題含 `up_…` 檔案 ID 且提到判讀／對帳單／文件／存摺 → `extract_document`（核對卡；確認後回覆寫入的部位，取消就說沒寫入）；含檔案 ID 且提到錄音／面談 → `transcribe_meeting` → `summarize_meeting` → 回覆重點與 KYC 落差（不改 KYC）（KYC 過期就停；教育金目標走林美華的選項劇本；其他：持有 → 健檢 → 試算 → 查文件 ×2 → 篩選 → 配置 → 壓力測試 → 寫 6 段 → 合規檢查 → 有 BLOCK 就改第二版 `WANG_PLAN_2` → 重寫 → 第 7 段說明 WARN → 再檢查）；規定類關鍵字 → `search_bank_docs` 摘錄。段落文字是模板，數字一律從工具結果取（`_dig()`），所以會通過 R-W14；狀態：**假模型**，完成 |
+| `backend/app/llm/providers/mock_wealth.py` | 流程 B 離線劇本（F-27） | `WealthScript.next()`：「送出」→ `submit_for_review`；「建議書／規劃／面談／健檢／準備／部位」→ 依客戶跑劇本；F-29：「蒙地卡羅／成功機率」→ `get_proposal` → `plan_goal(method=monte_carlo)`；王建民第一版方案（名稱「方案一」）的第 4 段故意多一句過度承諾「一定會回本」，讓 Guardrails 第二層攔下（demo 第 3 步，T-HN-024 驗證），第二版改寫時拿掉；「不想碰海外」→ 用 `DOMESTIC_PLANS`（只投資台灣）重新配置 → 壓力測試 → 重寫 4～6 段 → 檢查（WARN 寫第 7 段再檢查）；「客戶版／面談重點」→ `get_proposal` → 寫 `client_summary`、`talking_points`；問題含 `up_…` 檔案 ID 且提到判讀／對帳單／文件／存摺 → `extract_document`（核對卡；確認後回覆寫入的部位，取消就說沒寫入）；含檔案 ID 且提到錄音／面談 → `transcribe_meeting` → `summarize_meeting` → 回覆重點與 KYC 落差（不改 KYC）（KYC 過期就停；教育金目標走林美華的選項劇本；其他：持有 → 健檢 → 試算 → 查文件 ×2 → 篩選 → 配置 → 壓力測試 → 寫 6 段 → 合規檢查 → 有 BLOCK 就改第二版 `WANG_PLAN_2` → 重寫 → 第 7 段說明 WARN → 再檢查）；規定類關鍵字 → `search_bank_docs` 摘錄。段落文字是模板，數字一律從工具結果取（`_dig()`），所以會通過 R-W14；狀態：**假模型**，完成 |
 
 ### backend/app/cloud/
 

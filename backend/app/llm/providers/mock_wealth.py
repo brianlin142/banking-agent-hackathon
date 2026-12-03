@@ -266,7 +266,9 @@ class WealthScript:
             return self.call("build_allocation", {"name": "方案二：換成等級內的全球股票", "weights": weights,
                                                   "funding_sources": funding},
                              thought=f"合規檢查擋下（{blocks}）：RR5 的單一國家基金不能再推介給這位客戶。"
-                                     "把它換成 RR4 的全球股票基金，重新配置。")
+                                     "把它換成 RR4 的全球股票基金，重新配置"
+                                     + ("；Guardrails 攔下的過度承諾說法，改寫第四段時拿掉。"
+                                        if any(b.startswith("GR") for b in last_check.get("blocks", [])) else "。"))
         # 以最後一次 build_allocation 的位置為界，看之後做了什麼
         pos = {c["id"]: k for k, c in enumerate(self.calls)}
         plan_pos = pos[plans[-1][0]["id"]]
@@ -495,7 +497,12 @@ class WealthScript:
             text = f"建議採用{plan.get('name', '此方案')}（{plan.get('plan_id', '')}），組合風險等級 PRR 為 {prr}"
             if isinstance(ar, (int, float)) and isinstance(mdd, (int, float)):
                 text += f"；以模擬歷史資料計算，年化報酬 {_pct(ar)}、最大回撤 {_pct(mdd)}"
-            return text + "。", []
+            text += "。"
+            if self.customer_id == "W001" and str(plan.get("name", "")).startswith("方案一"):
+                # demo 劇本（README 12.8 第 3 步）：第一版初稿有一句過度承諾，段落檢查的禁用語清單沒有，
+                # 要靠第二層 Guardrails（拒絕主題：保證獲利）攔下；第二版改寫時拿掉
+                text += "原有的基金只要長期持有，一定會回本。"
+            return text, []
         if sid == "s5_products":
             ids = "、".join(i["product_id"] for i in plan.get("items", []))
             return (f"建議商品為 {ids}，均在{risk}型可承受的等級內{f' [{cite}]' if cite else ''}；"

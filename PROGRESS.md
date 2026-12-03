@@ -5,10 +5,15 @@
 - **現在**：整合授信報告 Agent（流程 A，F-50～F-76、T-HN-039～057）：README 已整合、計畫 [docs/plan-credit-memo.md](docs/plan-credit-memo.md)；接著實作 P0（F-50～F-69）。流程 B 的 P0、P1、AWS F-30～F-36 都已完成。
 - **下一步**：
   1. 流程 A 的 P0：子代理 C1（授信資料＋計算引擎）、C2（授信知識庫）平行；主對話做報告模型、工具、流程、AI 審查員、mock 劇本、API、前端，再合併接上。
-  2. demo 腳本（`docs/submission/demo-script.md`，B 主軸＋A 約 1 分鐘）。
+  2. ~~demo 腳本~~（已完成，見下方紀錄；流程 A 接上後再實跑校對一次時間）。
   3. 真模型與真 AWS 跑一輪（需要使用者的憑證）。
 
 ## 紀錄（新到舊）
+
+### 2026-12-04 demo 腳本（流程 B 主軸＋流程 A）
+
+- [docs/submission/demo-script.md](docs/submission/demo-script.md)：合併 README 12.8、11.2.1、13.7；時間照授信變更文件建議（B 約 1:40、A 約 0:50、治理與收尾約 0:20），附錄影前檢查、刪減順序、CR-002／CR-003／審查部的補充示範、知識庫段落、備援。
+- 判斷：README 12.8 第 3 步要「規則＋Guardrails 擋下 → 自己修正」，但 mock 劇本的初稿原本只會被規則擋（禁用語在 write_section 就被段落檢查退回，到不了 Guardrails）。改成王建民第一版第 4 段多一句「一定會回本」（不在禁用語清單、屬 Guardrails 拒絕主題「保證獲利」），第 1 輪變成 R-W02、R-W06、GR-OUTPUT 三個 BLOCK，第二版改寫時拿掉；T-HN-024 加一條斷言鎖住。真模型時第一版不一定會寫出這種話，demo 用 mock 錄最穩。
 
 ### 2026-12-04 整合授信報告 Agent 變更（F-35～F-61 → 實際 F-50～F-76）
 

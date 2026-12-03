@@ -32,6 +32,7 @@ def test_T_HN_024_wang_block_then_pass_then_confirm(client, no_network):
     results = checks(events)
     assert results and results[0]["block_count"] > 0, "第一版要被擋下"
     assert {"R-W02", "R-W06"} <= set(results[0]["blocks"])
+    assert "GR-OUTPUT" in results[0]["blocks"], "demo 第 3 步：第一版的過度承諾要被 Guardrails 第二層攔下（README 12.8）"
     assert results[-1]["block_count"] == 0, "修正後不能再有 BLOCK"
     assert events[-1]["status"] == "completed"
     events = chat(client, sid, "送出覆核")
