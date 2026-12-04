@@ -12,6 +12,8 @@ import { CompliancePage } from "./compliance/CompliancePage";
 import { MarketingPage } from "./marketing/MarketingPage";
 import { ResearchPage } from "./research/ResearchPage";
 import { ServiceQaPage } from "./service_qa/ServiceQaPage";
+import { CustomerRoute } from "./shell/CustomerRoute";
+import { EntryPage } from "./shell/EntryPage";
 import { HomePage } from "./shell/HomePage";
 import { KbPage } from "./shell/KbPage";
 import { needRoleText } from "./shell/nav";
@@ -41,6 +43,11 @@ export default function App() {
 
   useEffect(() => {
     if (loading) return;
+    if (route.name === "customer") return; // 客戶端不用行員登入
+    if (route.name === "entry") {
+      if (me) window.location.replace(href("home")); // 已登入的行員打開網站仍到首頁
+      return;
+    }
     if (!me) {
       // 沒登入打任何路由 → 登入頁，登入後回到原本要去的頁
       if (route.name !== "login") window.location.replace(href("login", route.raw === ROUTES.home.path ? {} : { next: route.raw }));
@@ -50,7 +57,9 @@ export default function App() {
     if (route.name === "login") window.location.replace(`#${safeNext(route.params.next)}`);
   }, [me, loading, route]);
 
+  if (route.name === "customer") return <CustomerRoute />; // F-213：客戶端（組員程式，partner/）
   if (loading) return <div className="shell-loading">載入中…</div>;
+  if (route.name === "entry" && !me) return <EntryPage />; // F-210 入口頁
   if (!me) return <LoginPage />;
   // 換人登入 → 整個工作區重建（工作台的對話、session 不帶到下一個人）
   return <Workspace key={me.user_id} me={me} route={route} />;

@@ -636,10 +636,10 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `frontend/src/` | 前端原始碼 | |
 | `frontend/src/main.tsx` | React 掛載點 | `AuthProvider` 包 `App` |
-| `frontend/src/App.tsx` | 路由＋外框（F-81、F-90） | `useRoute()`；`loading` 顯示「載入中…」；沒登入 → `LoginPage`、hash 改 `#/login?next=`；已登入停在 `#/login` → 導去 next 或首頁；不存在的路由 → 首頁；沒權限（`ROUTES[name].module` 不在 `me.modules`）→ 首頁＋黃色提示「這個功能需要「〇〇」角色」；`#/wealth`、`#/credit`、`#/retail` 的 `WorkbenchPage` 進過就一直掛著（`hidden`），切頁不丟對話；視角：一般帳號 `me.view`，管理員各模組有「檢視身分」（`?view=` 可預設）；`key={me.user_id}` 換人登入全部重建 |
+| `frontend/src/App.tsx` | 路由＋外框（F-81、F-90） | `useRoute()`；`#/customer` 直接顯示客戶端、未登入的 `#/` 顯示入口頁（F-210）；`loading` 顯示「載入中…」；沒登入 → `LoginPage`、hash 改 `#/login?next=`；已登入停在 `#/login` → 導去 next 或首頁；不存在的路由 → 首頁；沒權限（`ROUTES[name].module` 不在 `me.modules`）→ 首頁＋黃色提示「這個功能需要「〇〇」角色」；`#/wealth`、`#/credit`、`#/retail` 的 `WorkbenchPage` 進過就一直掛著（`hidden`），切頁不丟對話；視角：一般帳號 `me.view`，管理員各模組有「檢視身分」（`?view=` 可預設）；`key={me.user_id}` 換人登入全部重建 |
 | `frontend/src/WorkbenchPage.tsx` | 工作台（原本 `App.tsx` 的內容，F-90） | props：`workflowId`、`role`（advisor／supervisor）、`onRoleChange?`（有給才顯示檢視身分）、`initialCustomer?`（`?customer=`／`?case=`）、`onOpenKb?`（出處「看整份文件」跳 `#/kb`）。狀態：health、customers／wealthClients／creditCases（只抓這個工作台用得到的）、customerId、detail、sessionId、items、turns、pending、busy、citation、tab（工作台／知識庫）、kbDoc、proposal、sideTab、notice、cloud、meeting；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`（網址用 `location.replace` 跟著改）、`reset()`（通知其他掛著的工作台重建 session）、`upload()`；`proposal_updated` 事件更新建議書；流程 B／A 版面：客戶清單｜對話｜右側分頁；主管 `ReviewPanel`、審查部 `CreditDeptPanel` |
 | `frontend/src/api.ts` | API 呼叫 | F-84：`getToken()`／`setToken(token, remember)`（鍵名 `workbench.token`，記住我放 localStorage，否則 sessionStorage）、`authFetch()`（所有呼叫自動帶 `Authorization: Bearer`；401 清 token 並發 `auth:expired`）、`withToken(url)`（`<audio>` 用 `?access_token=`）、`ApiError`（status、code、retryAfter）；帳號與首頁：`login/me/patchMe/changePassword/myLogins/users/adminUsers/adminPatchUser/adminResetPassword/adminAudit/home`；`api.health/customers/customer/createSession(id, workflow_id)/reset/workflows/wealthClients/patchSection`；`streamEvents(url, body, onEvent)` 逐行讀 NDJSON |
-| `frontend/src/router.ts` | hash 路由（F-81，README 14.1） | `ROUTES`（路由 → 路徑、需要的模組、名稱）、`parseHash()`、`href()`、`navigate()`、`useRoute()`；不加 react-router |
+| `frontend/src/router.ts` | hash 路由（F-81，README 14.1） | `ROUTES`（路由 → 路徑、需要的模組、名稱；`entry` 是 `#/`、`customer` 含子路徑 `#/customer/…`，兩者不用登入）、`parseHash()`、`href()`、`navigate()`、`useRoute()`；不加 react-router |
 | `frontend/src/types.ts` | 型別 | `AgentEvent`（對應 loop.py 的事件）、`ChatItem`、`PendingCard`（可有 `editable: CardEditable`、`notice`）、`EditableRow`、`KBPassage`、`Citation`、`Workflow`、`WealthClient`、`Proposal`、`ComplianceResult` 等 |
 | `frontend/src/styles.css` | 樣式 | F-80 紅白色票（`--brand` #C8161D、`--brand-dark`、`--brand-soft`、`--brand-tint`、`--block`／`--block-soft` 深酒紅〔`--err` 指向它〕、`--ok` 綠〔通過、AWS 即時〕；使用者泡泡淡紅底深字、範例提問白底紅框膠囊、主按鈕紅色膠囊）；左右兩欄、窄螢幕改上下；出處標籤 `.cite`／`.cite-invalid`、抽屜 `.drawer`（蓋在步驟面板上）；理專工作台三欄 `.layout-wealth`、主管覆核三欄 `.review-layout`、客戶清單、合規規則 `.rule-*`、建議書段落 `.p-*`、列印樣式（A4、`@page` 頁碼）、核對卡表格 `.confirm-table`（低信心 `.cell-low` 黃底） |
 
@@ -675,6 +675,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/shell/AppShell.tsx` | 外框（F-81） | 白色導覽列：`LogoLockup`、首頁／財管建議書／授信報告／知識庫／帳號管理（沒權限的不顯示）、目前頁紅字紅底線、`UserMenu`；頁尾「示範系統・所有客戶、案件、文件皆為虛構」；`fill` 時一個畫面高（工作台） |
 | `frontend/src/shell/HomePage.tsx` | 首頁（F-89、F-92、F-93、F-96） | F-92 預設密碼提醒（`pw_changed_at` 是 null 時，這次登入關掉不再顯示）；F-93 搜尋框（`api.homeSearch()`、常用關鍵字膠囊，點結果到 `#/kb?doc=&hl=`）；`api.home()`：輪播海報（紅色漸層、依時段問候、8 秒換頁、滑鼠停住暫停、箭頭、圓點、鍵盤、觸控；橫條圖，文字型的列只顯示文字）、功能入口（沒權限灰色＋鎖＋「需要〇〇角色」）、最新公告、我的待辦 |
 | `frontend/src/shell/KbPage.tsx` | 知識庫頁（`#/kb`） | 沿用 `KnowledgePanel`，讀 `?doc=&hl=`；從工作台或流程 C～F 模組頁來的（`from=`）有「← 回到…」 |
+| `frontend/src/shell/EntryPage.tsx` | 入口頁（F-210，`#/`） | 未登入打開網站先到這裡：「我是客戶」→ `#/customer`、「行員登入」→ `#/login`；已登入的行員打開 `#/` 直接到 `#/home` |
+| `frontend/src/shell/CustomerRoute.tsx` | 客戶端路由（`#/customer`，不用登入、不在行員外框裡） | 顯示 `partner/` 的客戶端 |
 | `frontend/src/shell/Icons.tsx` | 線條圖示 | 自己畫的 SVG（2px 紅線），不加圖示套件 |
 | `frontend/src/shell/nav.ts` | 外框共用 | `MODULE_NEED`、`needRoleText()`、`goLink()`（後端給的連結 → hash） |
 | `frontend/src/shell/shell.css` | 外框與首頁樣式 | class 前綴 `shell-`、`home-` |
