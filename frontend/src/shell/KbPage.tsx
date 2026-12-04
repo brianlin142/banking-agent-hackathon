@@ -2,7 +2,7 @@
 import { KnowledgePanel } from "../components/KnowledgePanel";
 import { ROUTES, href, type RouteName } from "../router";
 
-const BACK: RouteName[] = ["wealth", "credit", "retail"];
+const BACK: RouteName[] = ["wealth", "credit", "retail", "compliance", "marketing", "research", "service_qa"];
 
 export function KbPage({ params }: { params: Record<string, string> }) {
   const docId = params.doc || "KB-POL-01";

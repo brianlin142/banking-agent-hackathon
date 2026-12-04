@@ -26,7 +26,8 @@ CREDIT_DONE = ("approved", "conditional")
 # 同一天生效時，最新規定先挑法規、內規（海報分類是「內規與法規」）
 CATEGORY_ORDER = {"法規": 0, "內規": 1, "商品": 2, "揭露": 3, "產業": 4, "常見問題": 5}
 # 角色 → 看哪些知識庫文件（audience）；管理員看全部
-ROLE_AUDIENCE = {"advisor": "advisor", "wealth_supervisor": "advisor", "rm": "rm", "credit_reviewer": "rm"}
+ROLE_AUDIENCE = {"advisor": "advisor", "wealth_supervisor": "advisor", "rm": "rm", "credit_reviewer": "rm",
+                 "compliance_officer": "compliance", "compliance_head": "compliance"}
 
 
 # ---------------------------------------------------------------- 小工具
@@ -341,6 +342,122 @@ POSTER_FALLBACK = {  # 算的過程出錯時的替代（標題、單位、分類
 }
 
 
+# ---------------------------------------------------------------- 流程 C 法遵檢核（README 15、變更文件第 19 節）
+CP_QUEUE = ("pending", "ai_done")          # 待審文件：待審、AI 初審完成（還沒送核決）
+COMPLIANCE_TODO_ROLES = ("compliance_officer", "compliance_head")
+
+
+def _default_compliance():
+    from .compliance.store import get_store
+    return get_store()
+
+
+def _cp_link(**params: str) -> str:
+    return _link("compliance", False, **params)
+
+
+def poster_review_queue_cp(user: dict, ctx: dict) -> dict:
+    cases = [c for c in (ctx.get("cp_cases") or []) if c.status in CP_QUEUE]
+    as_of = ctx["as_of"]
+    by_dept: dict[str, int] = {}
+    for c in cases:
+        by_dept[c.submitter_dept or "未填"] = by_dept.get(c.submitter_dept or "未填", 0) + 1
+    bars = [_bar(d, n, f"{n} 件") for d, n in sorted(by_dept.items(), key=lambda x: (-x[1], x[0]))][:4]
+    cap = "待審文件"
+    if not cases:
+        return _poster("review_queue_cp", "文件審查", "目前沒有待審的文件", "各單位送審宣傳文件後會出現在這裡。",
+                       as_of, 0, "件", cap, bars, _cp_link(tab="review"))
+    first = sorted(cases, key=lambda c: (c.submitted_on or "", c.case_id))[0]
+    return _poster("review_queue_cp", "文件審查", f"{len(cases)} 件文件待審",
+                   f"最早送審的是 {first.case_id} {first.title}（{first.submitter_dept}），按「AI 初審」開始。",
+                   as_of, len(cases), "件", cap, bars, _cp_link(tab="review", case=first.case_id))
+
+
+def poster_reg_updates(user: dict, ctx: dict) -> dict:
+    regs = [r for r in (ctx.get("cp_regs") or []) if r.impact is None and r.status == "new"]
+    as_of = ctx["as_of"]
+    by_src: dict[str, int] = {}
+    for r in regs:
+        by_src[r.source or "其他"] = by_src.get(r.source or "其他", 0) + 1
+    bars = [_bar(s, n, f"{n} 則") for s, n in sorted(by_src.items(), key=lambda x: (-x[1], x[0]))][:4]
+    cap = "未分析的法規異動"
+    if not regs:
+        return _poster("reg_updates", "法規異動", "目前沒有未分析的法規異動", "新的法規、函令、草案進來後會出現在這裡。",
+                       as_of, 0, "則", cap, bars, _cp_link(tab="reg"))
+    first = sorted(regs, key=lambda r: (r.date or "", r.reg_id), reverse=True)[0]
+    return _poster("reg_updates", "法規異動", f"{len(regs)} 則法規異動還沒分析",
+                   f"最新的是 {first.reg_id}（{first.source}）{first.title}。", first.date or as_of, len(regs), "則", cap,
+                   bars, _cp_link(tab="reg", reg=first.reg_id))
+
+
+def poster_opinion_pending(user: dict, ctx: dict) -> dict:
+    cases = [c for c in (ctx.get("cp_cases") or []) if c.status == "awaiting_sign"]
+    as_of = ctx["as_of"]
+    by_concl: dict[str, int] = {}
+    for c in cases:
+        label = c.opinion.public().get("chosen_label") or "未選"
+        by_concl[label] = by_concl.get(label, 0) + 1
+    bars = [_bar(k, n, f"{n} 件") for k, n in sorted(by_concl.items(), key=lambda x: (-x[1], x[0]))][:4]
+    cap = "待核決的法遵審查意見書"
+    if not cases:
+        return _poster("opinion_pending", "待核決", "目前沒有待核決的意見書", "法遵專員送主管核決後會出現在這裡。",
+                       as_of, 0, "件", cap, bars, _cp_link(tab="review"))
+    first = sorted(cases, key=lambda c: c.case_id)[0]
+    return _poster("opinion_pending", "待核決", f"{first.case_id} {first.title}等你核決",
+                   f"法遵人員選的結論：{first.opinion.public().get('chosen_label') or '—'}；共 {len(cases)} 件待核決。",
+                   as_of, len(cases), "件", cap, bars, _cp_link(tab="review", case=first.case_id))
+
+
+POSTERS.update({"review_queue_cp": poster_review_queue_cp, "reg_updates": poster_reg_updates,
+                "opinion_pending": poster_opinion_pending})
+POSTER_FALLBACK.update({
+    "review_queue_cp": ("文件審查", "目前沒有待審的文件", "件", "compliance"),
+    "reg_updates": ("法規異動", "目前沒有未分析的法規異動", "則", "compliance"),
+    "opinion_pending": ("待核決", "目前沒有待核決的意見書", "件", "compliance"),
+})
+
+
+# 流程 F 客服品質（README 第 18 節）：海報與待辦由 api_service_qa 用程式算（不呼叫模型，鐵律 19）
+def _sqa(name: str):
+    def call(user: dict, ctx: dict) -> dict:
+        from . import api_service_qa
+        return getattr(api_service_qa, name)(user, ctx)
+    return call
+
+
+POSTERS.update({"callbacks": _sqa("poster_callbacks"), "qa_summary": _sqa("poster_qa_summary")})
+try:
+    from .api_service_qa import POSTER_FALLBACK as _SQA_FALLBACK
+    POSTER_FALLBACK.update(_SQA_FALLBACK)
+except Exception:  # noqa: BLE001  首頁不能因為某個模組壞掉而失敗
+    pass
+
+
+def _compliance_todos(user: dict, ctx: dict) -> list[dict]:
+    """法遵專員：待審案件；法遵主管（與管理員）：待核決；通報單的負責單位待辦：該單位的角色看得到，管理員看全部。"""
+    role = user.get("role")
+    out: list[dict] = []
+    cases = ctx.get("cp_cases") or []
+    if role == "compliance_officer":
+        for c in sorted((c for c in cases if c.status in CP_QUEUE), key=lambda c: (c.submitted_on or "", c.case_id)):
+            what = "待 AI 初審" if c.status == "pending" else "AI 初審完成，待逐條處理"
+            out.append({"title": f"{c.case_id} {c.title}", "sub": f"{c.submitter_dept}・{what}",
+                        "link": _cp_link(tab="review", case=c.case_id)})
+    if role in ("compliance_head", "admin"):
+        for c in sorted((c for c in cases if c.status == "awaiting_sign"), key=lambda c: c.case_id):
+            out.append({"title": f"{c.case_id} {c.title} 待核決",
+                        "sub": f"結論：{c.opinion.public().get('chosen_label') or '—'}",
+                        "link": _cp_link(tab="review", case=c.case_id)})
+    dept = ROLES.get(role or "", {}).get("dept")
+    for n in ctx.get("cp_notices") or []:
+        for item in n.items:
+            if role == "admin" or (dept and item.get("dept") == dept and role not in COMPLIANCE_TODO_ROLES):
+                out.append({"title": f"{n.notice_id} {item.get('dept')} 修訂內規",
+                            "sub": f"{n.title}・{item.get('due')} 前・{len(item.get('ob_ids') or [])} 項",
+                            "link": _cp_link(tab="reg", reg=n.reg_id)})
+    return out
+
+
 def _login_date(entry: Any) -> str:
     ts = entry.get("ts") if isinstance(entry, dict) else entry
     if isinstance(ts, (int, float)):
@@ -398,6 +515,9 @@ def _todos(user: dict, ctx: dict) -> list[dict]:
                         "link": _module_link(role, "credit", case=r["case_id"])})
     elif role == "credit_reviewer":
         out += _credit_queue_todos(ctx, role)
+    elif role == "service_supervisor":
+        from .api_service_qa import home_todos
+        out += home_todos(user)
     elif role == "admin":
         default_pw = [a for a in ctx["accounts"] if not a.get("pw_changed_at")]
         if default_pw:
@@ -454,7 +574,7 @@ def _neg_date(s: str) -> int:
 
 def build_home(user: dict, *, wealth=None, credit=None, proposals: list | None = None, kb_docs: list | None = None,
                accounts: list[dict] | None = None, tool_count: int | None = None, system: dict | None = None,
-               today: str | None = None) -> dict:
+               today: str | None = None, compliance=None) -> dict:
     """GET /api/home 的回應（形狀照 frontend/src/auth/types.ts 的 HomeData）。
 
     user：{"user_id", "name", "role", "perm"}。其他參數沒給就讀預設的資料來源（測試可以塞假的）。
@@ -501,6 +621,11 @@ def build_home(user: dict, *, wealth=None, credit=None, proposals: list | None =
     role_docs = [d for d in docs_all if audience is None or audience in (getattr(d, "audience", None) or [])]
     ctx["role_docs"] = _sort_docs(role_docs)
     ctx["kb_count"] = len(docs_all)
+    # 法遵（流程 C）：讀不到就當沒有
+    cps = compliance if compliance is not None else _safe(_default_compliance, None)
+    ctx["cp_cases"] = _safe(lambda: list(cps.cases()), []) if cps is not None else []
+    ctx["cp_regs"] = _safe(lambda: list(cps.reg_updates()), []) if cps is not None else []
+    ctx["cp_notices"] = _safe(lambda: list(cps.notices), []) if cps is not None else []
     # 系統
     if "system" in keys:
         ctx["tool_count"] = tool_count if tool_count is not None else _safe(_default_tool_count, 0)
@@ -515,4 +640,5 @@ def build_home(user: dict, *, wealth=None, credit=None, proposals: list | None =
     notices = [{"doc_id": d.doc_id, "title": d.title, "effective_date": d.effective_date}
                for d in ctx["role_docs"][:MAX_NOTICES]]
     return {"greeting_name": user.get("name") or role_name(role), "role": role, "posters": posters,
-            "todos": _safe(lambda: _todos(user, ctx), []), "notices": notices}
+            "todos": (_safe(lambda: _todos(user, ctx), []) + _safe(lambda: _compliance_todos(user, ctx), []))[:MAX_TODOS],
+            "notices": notices}
