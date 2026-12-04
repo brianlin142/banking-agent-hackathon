@@ -40,6 +40,22 @@
 
 ## 紀錄（新到舊）
 
+### 2026-12-04 客戶端對接（F-210～F-216）
+
+- 變更文件：[docs/changes/README變更_20261204_客戶端對接.md](docs/changes/README變更_20261204_客戶端對接.md)；計畫 [docs/plan-customer-sync.md](docs/plan-customer-sync.md)；README 第 0、2、4 節與新第 19 節；給組員的約定 [docs/integration/customer-contract.md](docs/integration/customer-contract.md)。
+- 組員 repo `jousinliAaron1224/sme-loan-agent`（commit `7b59d45`）是 FastAPI＋React、有自己的 `/api/*`（變更文件 6.2 的 `service` 模式）。**Brian 決定照抄進本 repo**：後端 `backend/app/partner/`（API `/api/partner/*`）、前端 `frontend/src/partner/`（`#/customer`）、資料 `data/partner/`；兩個子代理平行搬，主代理做入口頁與接點。
+- F-210 入口頁 `#/`：未登入看到「我是客戶」「行員登入」；已登入的行員打開網站到 `#/home`。瀏覽器驗過入口 → 客戶端 → 行員登入，沒有 console 錯誤。617 個測試通過。
+
+判斷（整合時）：
+- 變更文件的唯讀快照、同步腳本、`/customer/` 靜態掛載（F-211、F-212、F-213 原版）停用，鐵律 28 改成「照抄並記來源」（`data/partner/SOURCE.md`）。組員更新時再照抄一次。
+- 組員的 package 也叫 `app`，搬成 `app.partner`；API 加前綴 `/api/partner`，原本靜態的憑證圖 `/sources/*` 改成 `GET /api/partner/source-images/{檔名}`（防路徑穿越）。
+- 模型呼叫改走本 repo 的 LLM 閘道（鐵律 1），刪掉組員的 anthropic／bedrock provider；mock 模式直接用組員劇本（`mock_partner.py`），真模型失敗照組員原本做法退回 mock。
+- `/api/partner/*` 不需要行員登入（`auth/deps.PUBLIC_PREFIXES`，鐵律 17 的例外、鐵律 29）；T-HN-058 跳過這個前綴，新增 T-HN-127。
+- 客戶端樣式全部限縮在 `.partner-root`，並擋住行員端同名 class 滲入。
+- 客戶端只有一位共用的 demo 客戶（狀態存 `data/partner/runtime/state.json`，不進 git），跟組員原設計一樣；「重置 Demo」一起重置。
+- **待 Brian 決定**：組員畫面用「華南銀行」字樣（頁首「華南銀行 AI 金融夥伴」、開場白），本 repo 之前的規則是只用「示範銀行」、不放真實銀行品牌（介面改版文件 7.3、知識庫品牌檢查）。照鐵律 28 沒改組員的程式。
+- 測試偶發失敗（T-HN-080、T-HN-125 各出現一次，重跑就過）：看起來是模組層級 store 在測試間的狀態，之後要查。
+
 ### 2026-12-04 整合法遵檢核 Agent 變更（F-100～F-127）
 
 - 變更文件：[docs/changes/README變更_20261204_法遵檢核Agent.md](docs/changes/README變更_20261204_法遵檢核Agent.md)。編號直接接續（F-100～F-127、T-HN-071～091、鐵律 20～22、規則 R-CP01～15），不用改編。整合進 README 第 0、1 節（流程 C、法遵使用者、為什麼做）、第 2 節（F-100～F-127）、第 3 節（pypdf、pdf.js、difflib…）、第 4 節（鐵律 20～22）、第 5 節（T-HN-071～091、手動驗收）、第 6 節（M7）、第 7、8 節、14.3 角色與示範帳號表（加法遵專員、法遵主管、CP01、CP02），以及新的第 15 節「流程 C：法遵檢核」（設計原則、名詞、流程、畫面、資料、知識庫、規則、AI 驗證、產出、工具與 API、劇本、提示詞、對照法巴、跟介面的接點）。
