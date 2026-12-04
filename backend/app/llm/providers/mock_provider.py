@@ -239,6 +239,9 @@ class MockProvider:
         if any(t.name in ("run_ad_rules", "extract_obligations") for t in tools):  # 流程 C（F-120）走法遵劇本
             from .mock_compliance import complete as compliance_complete
             return compliance_complete(system, messages, tools)
+        if any(t.name == "draft_copy" for t in tools):  # 流程 D（F-143）走行銷劇本
+            from .mock_marketing import complete as mk_complete
+            return mk_complete(system, messages, tools)
         if any(t.name == "run_scorecard" for t in tools):  # 流程 F（F-198）走客服品檢劇本
             from .mock_service_qa import complete as sqa_complete
             return sqa_complete(system, messages, tools)

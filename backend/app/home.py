@@ -437,6 +437,17 @@ def _rs(key: str):
 
 
 POSTERS.update({k: _rs(k) for k in ("market_moves", "report_status", "report_pending")})
+
+
+# 流程 D 行銷企劃（README 第 16 節）：海報由 api_marketing 用程式算
+def _mk(key: str):
+    def call(user: dict, ctx: dict) -> dict:
+        from . import api_marketing
+        return api_marketing.home_posters(user)[key]
+    return call
+
+
+POSTERS.update({k: _mk(k) for k in ("opportunities", "campaigns_running", "plan_pending")})
 try:
     from .api_service_qa import POSTER_FALLBACK as _SQA_FALLBACK
     POSTER_FALLBACK.update(_SQA_FALLBACK)
@@ -499,6 +510,8 @@ def _todos(user: dict, ctx: dict) -> list[dict]:
             if p.status == "draft":
                 out.append({"title": f"{p.client_name}的建議書還沒送出", "sub": f"{p.proposal_id}・草稿",
                             "link": _module_link(role, "wealth", customer=p.customer_id)})
+        from . import api_marketing  # 流程 D：理專的行銷任務
+        out += _safe(lambda: api_marketing.advisor_todos(user), [])
     elif role == "wealth_supervisor":
         out += _review_todos(ctx, role)
     elif role == "rm":
