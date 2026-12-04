@@ -119,7 +119,10 @@ def progress(ctx, steps: tuple[str, ...], step: int, done: bool, note: str = "")
     for k in range(1, step):
         if k not in st["done"]:
             st["done"].add(k)
-            out.append({"type": "review_progress", "step": k, "label": steps[k - 1], "done": True})
+            ev = {"type": "review_progress", "step": k, "label": steps[k - 1], "done": True}
+            if steps is C1_STEPS and k == 5 and not st.get("ai_added"):
+                ev["note"] = ai_skipped_note(ctx)
+            out.append(ev)
     if step not in st["started"] and step not in st["done"]:
         st["started"].add(step)
         out.append({"type": "review_progress", "step": step, "label": steps[step - 1], "done": False})
@@ -129,6 +132,38 @@ def progress(ctx, steps: tuple[str, ...], step: int, done: bool, note: str = "")
         if note:
             ev["note"] = note
         out.append(ev)
+    return out
+
+
+def ai_skipped_note(ctx) -> str:
+    """AI 判讀這一步沒有提出發現時的說明；離線 mock 遇到不在劇本裡的文件時明講「示範模式：AI 判讀未執行」（F-120）。"""
+    try:
+        from ..llm.gateway import get_gateway
+        from ..llm.providers.mock_compliance import AI_SCRIPT, AI_SKIPPED
+        if get_gateway().provider_name == "mock" and ctx.customer_id not in AI_SCRIPT:
+            return AI_SKIPPED
+    except Exception:
+        pass
+    return "AI 沒有提出規則以外的語意問題"
+
+
+def expand_occurrences(results: list[dict], pages: list[str], product_ids, mentions) -> list[dict]:
+    """R-CP08 同一個不一致在文件出現好幾次時（evidence.occurrences > 1），每一處各成一張卡片，
+    建議改法才套得回每一處（例如「計價幣別：新台幣」跟「台幣計價」）。"""
+    if not any((r.get("evidence") or {}).get("occurrences", 1) > 1 for r in results if isinstance(r.get("evidence"), dict)):
+        return results
+    rows = product_rows(pages, product_ids, mentions)
+    out = []
+    for r in results:
+        out.append(r)
+        ev = r.get("evidence") if isinstance(r.get("evidence"), dict) else {}
+        if r.get("rule_id") != "R-CP08" or ev.get("occurrences", 1) <= 1:
+            continue
+        for row in rows:
+            if (not row.get("ok") and row.get("product_id") == ev.get("product_id") and row.get("field") == ev.get("field")
+                    and row.get("doc_value") == ev.get("doc_value") and row.get("quote") != r.get("quote")):
+                out.append({**r, "page": row["page"], "quote": row["quote"], "offset": row.get("offset", -1),
+                            "evidence": {**ev, "occurrences": 1}})
     return out
 
 
@@ -213,6 +248,7 @@ def rerun_checks(case) -> dict:
     cls = products.classify_document(pages, items)
     pids = case.products or list(cls.get("product_ids") or [])
     hits = rules.run_all_rules(pages, case.doc_type, pids, policy, banned_phrases(), items)   # 含 R-CP08、R-CP09
+    hits = expand_occurrences(hits, pages, pids, cls.get("mentions"))
     old = list(case.findings)
     rejected = {key_of(f): f for f in old if f.decision == "reject"}
     new = []

@@ -26,7 +26,8 @@ CREDIT_DONE = ("approved", "conditional")
 # 同一天生效時，最新規定先挑法規、內規（海報分類是「內規與法規」）
 CATEGORY_ORDER = {"法規": 0, "內規": 1, "商品": 2, "揭露": 3, "產業": 4, "常見問題": 5}
 # 角色 → 看哪些知識庫文件（audience）；管理員看全部
-ROLE_AUDIENCE = {"advisor": "advisor", "wealth_supervisor": "advisor", "rm": "rm", "credit_reviewer": "rm"}
+ROLE_AUDIENCE = {"advisor": "advisor", "wealth_supervisor": "advisor", "rm": "rm", "credit_reviewer": "rm",
+                 "compliance_officer": "compliance", "compliance_head": "compliance"}
 
 
 # ---------------------------------------------------------------- 小工具

@@ -32,32 +32,33 @@ AI_SCRIPT: dict[str, list[dict]] = {
     "CP-001": [{"keyword": "升息降息都不怕", "category": "misleading", "severity": "WARN",
                 "message": "讓人以為債券基金不受利率變動影響",
                 "explanation": "債券價格會隨利率變動，升息時淨值可能下跌；這句讓投資人誤以為不受利率影響，屬語意誤導。",
-                "prefer": ["KB-REG-08"], "rewrite": "債券價格會隨利率變動，升息時淨值可能下跌"}],
+                "prefer": ["KB-REG-08-04"], "rewrite": "債券價格會隨利率變動，升息時淨值可能下跌"}],
     "CP-002": [{"keyword": "虧損的可能性是零", "category": "implied_guarantee", "severity": "BLOCK",
                 "message": "暗示投資美債不會虧損（隱含保證獲利）",
                 "explanation": "「虧損的可能性是零」不在禁用語清單，程式規則抓不到；但語意上等於保證不會虧損，"
                                "跟主管機關裁罰的投信網路宣傳案例同一類。",
-                "prefer": ["KB-REG-08", "KB-CASE-01"], "rewrite": "投資美國公債仍有利率與匯率風險，可能發生虧損"}],
+                "prefer": ["KB-REG-08-04", "KB-CASE-01-03"], "rewrite": "投資美國公債仍有利率與匯率風險，可能發生虧損"}],
     "CP-003": [],
 }
 SEARCHES = {
-    "CP-001": ["廣告 不得 誤信 利率變動 誇大"],
-    "CP-002": ["廣告 隱含保證 保證獲利 虧損", "裁罰 案例 美債 虧損的可能性是零"],
-    "CP-003": ["信用卡 宣傳資料 警語 審核"],
+    "CP-001": ["廣告辦法 第 5 條 禁止事項"],
+    "CP-002": ["廣告辦法 第 5 條 禁止事項", "買美債虧損的可能性是零 裁罰案例"],
+    "CP-003": ["信用卡 宣傳資料 必要警語"],
 }
-DEFAULT_SEARCH = ["宣傳資料 廣告 審核 規定"]
+DEFAULT_SEARCH = ["宣傳資料 審核 規定"]
 
 PHRASES = {"本金不受影響": "投資人可能損失部分或全部本金", "穩穩領息": "定期配息", "穩穩領": "定期領", "穩賺不賠": "有賺有賠",
            "穩賺": "有機會獲利", "零風險": "仍有風險", "無風險": "仍有風險", "保證獲利": "不保證獲利", "保證配息": "配息不固定",
            "不會虧": "可能虧損", "最佳": "精選", "第一": "主打", "唯一": "特色"}
 CURRENCY = {"TWD": "台幣", "USD": "美元", "EUR": "歐元", "JPY": "日圓", "AUD": "澳幣", "CNY": "人民幣"}
-APPEND = {"R-CP05": "【待送審單位補充】", "R-CP06": "（投資有風險，基金投資可能虧損，申購前請詳閱公開說明書）",
+APPEND = {"R-CP05": "（資料來源：示範投信，原幣含息計算）", "R-CP06": "（投資有風險，基金投資可能虧損，申購前請詳閱公開說明書）",
           "R-CP07": "（配息率不代表報酬率）"}
 
-REG_SCRIPT = {  # 法規 → (義務數, 涵蓋狀態, 負責單位)
-    "RF-01": (3, ["partial", "partial", "missing"], ["財富管理部", "行銷企劃部", "財富管理部"]),
-    "RF-02": (6, ["covered", "partial", "partial", "missing", "missing", "missing"],
-              ["資訊處", "資訊處", "風險管理部", "資訊處", "法令遵循處", "風險管理部"]),
+REG_SCRIPT = {  # 法規 → 每條義務 (涵蓋狀態, 優先引用的內規段落（要在候選裡）, 負責單位)；義務數＝清單長度
+    "RF-01": [("partial", "KB-POL-06-03", "財富管理部"), ("partial", "KB-POL-06-04", "行銷企劃部"),
+              ("missing", "KB-POL-06-04", "財富管理部")],
+    "RF-02": [("partial", "KB-POL-08-02", "資訊處"), ("missing", "", "風險管理部"), ("partial", "KB-POL-08-03", "法令遵循處"),
+              ("missing", "", "資訊處"), ("missing", "", "資訊處"), ("covered", "KB-POL-08-03", "資訊處")],
 }
 OB_MARK = ("應", "須", "不得", "必須")
 _LABEL = re.compile(r"^\s*((?:[一二三四五六七八九十]+|\d+)\s*[、.．]|[（(][一二三四五六七八九十\d]+[）)]|第\s*[一二三四五六七八九十百\d]+\s*[條點])\s*")
@@ -184,8 +185,8 @@ class ReviewScript(Script):
         for p in pages:
             i = p.find(keyword)
             if i >= 0:
-                start = max(p.rfind(ch, 0, i) for ch in "，。！？；\n") + 1
-                ends = [j for j in (p.find(ch, i + len(keyword)) for ch in "，。！？；\n") if j >= 0]
+                start = max(p.rfind(ch, 0, i) for ch in "，。！？；：\n") + 1
+                ends = [j for j in (p.find(ch, i + len(keyword)) for ch in "，。！？；：\n") if j >= 0]
                 return p[start:min(ends) if ends else len(p)].strip()
         return None
 
@@ -226,7 +227,8 @@ class ReviewScript(Script):
                     continue
                 for x, y in ((a, b), (CURRENCY.get(a, ""), CURRENCY.get(b, ""))):
                     if x and y and x in quote:
-                        new = quote.replace(x, y)
+                        new = (re.sub(r"新?[臺台]幣", y, quote, count=1) if x in ("台幣", "臺幣")
+                               else quote.replace(x, y))
                         if row.get("field") == "currency" and y not in ("台幣", "新臺幣", "TWD"):
                             new += "（外幣計價商品有匯率風險）"   # 改成外幣計價要同時補匯率風險，否則 R-CP13
                         return new
@@ -251,7 +253,8 @@ class ReviewScript(Script):
                 if item["keyword"] in tried:
                     continue
                 quote = self.clause(self.pages(), item["keyword"])
-                basis = [next((p for p in ps if p.startswith(pre)), "") for pre in item["prefer"]]
+                basis = [pre if pre in ps else next((p for p in ps if p.startswith(pre.rsplit("-", 1)[0] + "-")), "")
+                         for pre in item["prefer"]]   # 段落 ID 從這一輪搜尋結果挑（同一份文件的其他段也可以）
                 basis = [b for b in dict.fromkeys(basis) if b] or list(ps)[:1]
                 if not quote or not basis:
                     continue
@@ -347,6 +350,15 @@ class RegScript(Script):
                     out.append((label, s))
         return [(lab or f"第 {i} 點", s) for i, (lab, s) in enumerate(out, 1)]
 
+    @staticmethod
+    def summary_of(sentence: str) -> str:
+        """「安全治理：金融機構應…」→「本行應…」（一句，最多 80 字）。"""
+        core = sentence.split("：", 1)[-1]
+        core = re.sub(r"^(金融機構|會員及其銷售機構|銷售機構|銀行)", "本行", core)
+        if not core.startswith("本行"):
+            core = ("本行" if core.startswith(("應", "須", "不得", "必須")) else "本行：") + core
+        return core[:80] + ("…" if len(core) > 80 else "")
+
     def analyze(self) -> LLMResponse:
         if not self.done("get_reg_update"):
             return self.call("get_reg_update", {})
@@ -355,9 +367,10 @@ class RegScript(Script):
         if reg_id not in REG_SCRIPT:
             return _reply(f"{REG_SKIPPED}：{reg_id}「{reg.get('title', '')}」不在離線劇本裡（只有 RF-01、RF-02）。"
                           "接上模型後才會拆義務與比對內規。")
-        count, covs, owners = REG_SCRIPT[reg_id]
+        plan = REG_SCRIPT[reg_id]
+        count = len(plan)
         if not self.done("extract_obligations"):
-            obs = [{"article": a, "quote": s, "summary": "本行" + s[:40]} for a, s in self.sentences(self.full_text())[:count]]
+            obs = [{"article": a, "quote": q, "summary": self.summary_of(q)} for a, q in self.sentences(self.full_text())[:count]]
             if not obs:
                 return _reply(f"{REG_SKIPPED}：法規全文裡找不到義務句。")
             return self.call("extract_obligations", {"obligations": obs})
@@ -370,14 +383,15 @@ class RegScript(Script):
         if not self.done("assess_coverage"):
             items = []
             for i, ob in enumerate(ex.get("obligations", [])):
-                cov = covs[i] if i < len(covs) else "partial"
-                refs = cands.get(ob["ob_id"], [])[:1]
+                cov, prefer, owner = plan[i] if i < len(plan) else ("partial", "", "")
+                mine = cands.get(ob["ob_id"], [])
+                refs = [prefer] if prefer in mine else mine[:1]
                 if not refs:
                     cov = "missing"
                 reason = {"covered": "內規已有相同要求", "partial": "內規只寫了部分要求，缺少細節",
                           "missing": "內規沒有對應規定"}[cov]
                 items.append({"ob_id": ob["ob_id"], "coverage": cov, "policy_refs": refs, "reason": reason,
-                              "owner_dept": owners[i] if i < len(owners) else ""})
+                              "owner_dept": owner})
             return self.call("assess_coverage", {"assessments": items})
         c, cov = self.done("assess_coverage")[-1]
         if self.failed(c):
@@ -394,12 +408,12 @@ class RegScript(Script):
                 if a["coverage"] == "partial" and a["policy_refs"]:
                     body = ps.get(a["policy_refs"][0], "")
                     m = re.search(r"[^。\n|#>*]{8,80}", body)
-                    original = m.group(0).strip() if m else ""
+                    original = m.group(0).strip().lstrip("-").strip() if m else ""
                 if original:
                     items.append({"ob_id": a["ob_id"], "original": original,
-                                  "proposed": f"建議修正為：{original.rstrip('。；')}，並{ob.get('quote', '')}。"})
+                                  "proposed": f"建議修正為：{original.rstrip('。；')}；並增訂：{ob.get('summary', '')}"})
                 else:
-                    items.append({"ob_id": a["ob_id"], "added": f"建議新增條文：{ob.get('quote', '')}。"})
+                    items.append({"ob_id": a["ob_id"], "added": f"建議新增條文：{ob.get('summary', '')}"})
             if items:
                 return self.call("draft_policy_amendment", {"amendments": items})
         stats = cov.get("coverage_stats", {})

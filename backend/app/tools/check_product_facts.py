@@ -22,6 +22,7 @@ def handler(args: dict, ctx: ToolContext) -> dict:
     if mentions is None:
         mentions = list(products.classify_document(v.pages, items).get("mentions") or [])
     results = products.check_product_facts(v.pages, list(case.products), mentions, items, cc.cp_store().policy)
+    results = cc.expand_occurrences(results, v.pages, case.products, mentions)
     added = cc.replace_rule_findings(case, results, PRODUCT_RULES)
     case.product_check = cc.product_rows(v.pages, case.products, mentions)
     rows = [{"finding_id": f.finding_id, "rule_id": f.rule_id, "severity": f.severity, "page": f.page, "quote": f.quote,

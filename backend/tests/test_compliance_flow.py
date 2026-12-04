@@ -1,51 +1,33 @@
 """流程 C 法遵檢核：Agent、工具、API、mock 劇本（mock、斷網）。
 T-HN-071 流程註冊與權限、T-HN-076 AI 發現驗證、T-HN-080 主管簽署、T-HN-082 義務擷取驗證、T-HN-083 涵蓋比對驗證、
 T-HN-084 通報單、T-HN-085 注入防護、T-HN-086 個資遮罩、T-HN-087～090 五條 mock 劇本。
-
-資料：data/compliance/（子代理 ①）存在就用它；還沒合併時改用 tests/fixtures/compliance_data/（測試替身，COMPLIANCE_DIR）。
-知識庫：data/kb 沒有的 KB-REG-08、KB-POL-06、KB-POL-08、KB-CASE-01 用 tests/fixtures/compliance_kb/ 的替身補上。
+資料用 data/compliance/ 與 data/kb/ 的正式示範資料。
 """
 from __future__ import annotations
 
 import datetime as dt
 import inspect
 import json
-import shutil
-from pathlib import Path
 
 import pytest
 
-pytest.importorskip("app.compliance.store")   # 子代理 ② 的程式合併前整個檔跳過
+from app import api_compliance
+from app.agent.session import Session
+from app.auth.passwords import DEFAULT_PASSWORD
+from app.compliance.store import get_store
+from app.kb.search import get_kb
+from app.main import app, sessions, store as bank_store
+from app.tools.registry import ToolContext, load_tools
+from conftest import events_of, login_as
 
-from app.agent.session import Session  # noqa: E402
-from app.auth.passwords import DEFAULT_PASSWORD  # noqa: E402
-from app.compliance.store import get_store  # noqa: E402
-from app.kb.loader import parse_document  # noqa: E402
-from app.kb.search import KnowledgeBase, get_kb, set_kb  # noqa: E402
-from app.main import sessions, store as bank_store  # noqa: E402
-from app.tools.registry import ToolContext, load_tools  # noqa: E402
-from conftest import events_of, login_as  # noqa: E402
-
-BACKEND = Path(__file__).resolve().parents[1]
-REPO = BACKEND.parent
-FIXTURES = Path(__file__).parent / "fixtures"
+if not any(getattr(r, "path", "").startswith("/api/compliance/") for r in app.routes):
+    app.include_router(api_compliance.router)   # main.py 還沒 include_router 時（主代理合併時加）
 
 
 @pytest.fixture(autouse=True)
-def cp_env(monkeypatch, tmp_path):
-    if not (REPO / "data" / "compliance" / "cases.json").is_file():
-        monkeypatch.setenv("COMPLIANCE_DIR", str(FIXTURES / "compliance_data"))
+def cp_env():
     get_store().reset()
-    have = {d.doc_id for d in get_kb().documents}
-    extra = tmp_path / "kb_extra"
-    extra.mkdir()
-    for p in sorted((FIXTURES / "compliance_kb").glob("*.md")):
-        if parse_document(p.read_text(encoding="utf-8"), p.name).doc_id not in have:
-            shutil.copy(p, extra / p.name)
-    from app.config import load_settings
-    set_kb(KnowledgeBase.from_dirs(load_settings().kb_dir, extra))
     yield
-    set_kb(None)
     get_store().reset()
 
 
@@ -170,11 +152,11 @@ def test_T_HN_080_only_head_can_sign(client, officer, head, no_network):
     r = client.patch("/api/compliance/reviews/CP-001/findings/" + case_json(client, "CP-001", officer)["findings"][0]["finding_id"],
                      headers=officer, json={"decision": "reject"})
     assert r.status_code == 400                     # 不採納沒填理由 → 400
-    events = stream(client, "/api/compliance/reviews/CP-001/submit", officer, {"conclusion": "approve", "comment": ""})
-    assert events == [] or True
-    r = client.post("/api/compliance/reviews/CP-001/submit", headers=officer, json={"conclusion": "approve", "comment": ""})
+    suggested = case_json(client, "CP-001", officer)["opinion"]["suggested"]
+    other = "approve" if suggested != "approve" else "reject"
+    r = client.post("/api/compliance/reviews/CP-001/submit", headers=officer, json={"conclusion": other, "comment": ""})
     assert r.status_code == 400                     # 選的跟建議不同、沒寫理由
-    events = stream(client, "/api/compliance/reviews/CP-001/submit", officer, {"conclusion": "reject", "comment": ""})
+    events = stream(client, "/api/compliance/reviews/CP-001/submit", officer, {"conclusion": suggested, "comment": ""})
     card = next(e for e in events if e["type"] == "confirmation_required")
     sid = case_json(client, "CP-001", officer)["session_id"]
     session = sessions.get(sid)
@@ -192,7 +174,8 @@ def test_T_HN_080_only_head_can_sign(client, officer, head, no_network):
         assert res and res[0]["ok"] is False and "forbidden" in res[0]["summary"]
     assert case_json(client, "CP-001", officer)["locked"] is False
     # 主管在「待核決」再送一次拿新確認卡，按確認
-    events = stream(client, "/api/compliance/reviews/CP-001/submit", head, {"conclusion": "reject", "comment": ""})
+    events = stream(client, "/api/compliance/reviews/CP-001/submit", head,
+                    {"conclusion": "reject", "comment": "績效期間未補，退回送審單位"})   # 主管在待核決再送一次（不同結論要寫理由）
     card = next(e for e in events if e["type"] == "confirmation_required")
     sid = case_json(client, "CP-001", head)["session_id"]
     events = events_of(client.post(f"/api/actions/{card['action_id']}", headers=head, json={"session_id": sid, "approve": True}))
@@ -377,7 +360,8 @@ def test_home_compliance_posters(client, officer, head):
     body = client.get("/api/home", headers=officer).json()
     keys = [p["key"] for p in body["posters"]]
     assert keys == ["review_queue_cp", "reg_updates", "latest_rules"]
-    assert body["posters"][0]["num"] == 3 and body["posters"][0]["link"].startswith("#/compliance")
+    pending = sum(1 for c in get_store().cases() if c.status in ("pending", "ai_done"))
+    assert body["posters"][0]["num"] == pending >= 3 and body["posters"][0]["link"].startswith("#/compliance")
     assert any("CP-001" in t["title"] for t in body["todos"])
     body = client.get("/api/home", headers=head).json()
     assert [p["key"] for p in body["posters"]] == ["opinion_pending", "reg_updates", "latest_rules"]
