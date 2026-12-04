@@ -1,0 +1,207 @@
+{
+ "note": "示範資料：方案名稱、利率、額度為黑客松示範值，非華南銀行實際條件。信保成數與手續費區間參考國發會公開資料。",
+ "as_of": "2026-12-04",
+ "purpose_labels": {
+  "working_capital": "營運週轉（購料、薪資、備貨）",
+  "capex": "設備購置與廠房裝修",
+  "startup": "創業開辦",
+  "green": "節能減碳"
+ },
+ "items": [
+  {
+   "code": "SME-01",
+   "name": "中小企業週轉金貸款（信保）",
+   "target": "有購料、薪資、備貨等短期資金需求之中小企業",
+   "purpose": [
+    "working_capital"
+   ],
+   "amount_max": 10000000,
+   "tenor_months_max": 36,
+   "rate_range": [
+    2.6,
+    3.4
+   ],
+   "sme_guarantee": {
+    "required": true,
+    "ratio": 0.8,
+    "fee_rate_range": [
+     0.005,
+     0.015
+    ]
+   },
+   "eligibility": {
+    "is_sme": true,
+    "min_years": 1
+   },
+   "documents_extra": [
+    "D09"
+   ],
+   "plain_summary": "無擔保品亦可申請，由信保（信用保證基金提供的保證）保證 8 成，另計保證手續費。",
+   "source": "https://ws.ndc.gov.tw/001/administrator/10/RelFile/5566/4847/0019434_2.pdf",
+   "demo": true
+  },
+  {
+   "code": "SME-02",
+   "name": "中小企業資本性支出貸款（信保）",
+   "target": "有機器設備購置、廠房裝修需求之中小企業",
+   "purpose": [
+    "capex"
+   ],
+   "amount_max": 30000000,
+   "tenor_months_max": 84,
+   "rate_range": [
+    2.5,
+    3.3
+   ],
+   "sme_guarantee": {
+    "required": true,
+    "ratio": 0.8,
+    "fee_rate_range": [
+     0.005,
+     0.015
+    ]
+   },
+   "eligibility": {
+    "is_sme": true,
+    "min_years": 1
+   },
+   "documents_extra": [
+    "D09"
+   ],
+   "plain_summary": "適用設備購置與裝修，期限最長 7 年，由信保（信用保證基金提供的保證）保證 8 成。",
+   "source": "https://ws.ndc.gov.tw/001/administrator/10/RelFile/5566/4847/0019434_2.pdf",
+   "demo": true
+  },
+  {
+   "code": "SME-03",
+   "name": "青年創業貸款（信保）",
+   "target": "負責人 18–45 歲、設立 5 年內之事業",
+   "purpose": [
+    "working_capital",
+    "capex",
+    "startup"
+   ],
+   "amount_max": 6000000,
+   "tenor_months_max": 84,
+   "rate_range": [
+    1.7,
+    2.2
+   ],
+   "sme_guarantee": {
+    "required": true,
+    "ratio": 0.9,
+    "fee_rate_range": [
+     0.005,
+     0.0075
+    ]
+   },
+   "eligibility": {
+    "is_sme": true,
+    "max_years": 5,
+    "owner_age_max": 45
+   },
+   "documents_extra": [
+    "D09"
+   ],
+   "plain_summary": "適用設立 5 年內之事業，利率較低，信保（信用保證基金提供的保證）成數較高。",
+   "source": "https://ws.ndc.gov.tw/001/administrator/10/RelFile/5566/4847/0019434_2.pdf",
+   "demo": true
+  },
+  {
+   "code": "SME-04",
+   "name": "小規模營業人簡易貸款",
+   "target": "員工 10 人以下之小規模營業人",
+   "purpose": [
+    "working_capital"
+   ],
+   "amount_max": 1000000,
+   "tenor_months_max": 60,
+   "rate_range": [
+    2.8,
+    3.6
+   ],
+   "sme_guarantee": {
+    "required": true,
+    "ratio": 0.95,
+    "fee_rate_range": [
+     0.005,
+     0.01
+    ]
+   },
+   "eligibility": {
+    "is_sme": true,
+    "employees_max": 10
+   },
+   "documents_extra": [
+    "D09"
+   ],
+   "plain_summary": "適用小規模營業人，申請金額較小，應備文件較少。",
+   "source": "https://ws.ndc.gov.tw/001/administrator/10/RelFile/5566/4847/0019434_2.pdf",
+   "demo": true
+  },
+  {
+   "code": "SME-05",
+   "name": "不動產擔保週轉金貸款",
+   "target": "可提供不動產或定期存款擔保之企業",
+   "purpose": [
+    "working_capital",
+    "capex"
+   ],
+   "amount_max": 50000000,
+   "tenor_months_max": 60,
+   "rate_range": [
+    2.3,
+    2.9
+   ],
+   "sme_guarantee": {
+    "required": false,
+    "ratio": 0,
+    "fee_rate_range": [
+     0,
+     0
+    ]
+   },
+   "eligibility": {
+    "has_collateral": true
+   },
+   "documents_extra": [
+    "D06"
+   ],
+   "plain_summary": "以不動產或定期存款擔保，利率較低，無保證手續費，需辦理鑑價。",
+   "source": "https://ws.ndc.gov.tw/001/administrator/10/RelFile/5566/4847/0019434_2.pdf",
+   "demo": true
+  },
+  {
+   "code": "SME-06",
+   "name": "綠色轉型貸款",
+   "target": "有節能設備、太陽能或減碳改善需求之企業",
+   "purpose": [
+    "capex",
+    "green"
+   ],
+   "amount_max": 30000000,
+   "tenor_months_max": 84,
+   "rate_range": [
+    2.2,
+    2.9
+   ],
+   "sme_guarantee": {
+    "required": false,
+    "ratio": 0.8,
+    "fee_rate_range": [
+     0.005,
+     0.01
+    ]
+   },
+   "eligibility": {
+    "is_sme": true
+   },
+   "documents_extra": [
+    "D09"
+   ],
+   "plain_summary": "適用節能減碳設備，利率優惠，可搭配信保（信用保證基金提供的保證）。",
+   "source": "https://ws.ndc.gov.tw/001/administrator/10/RelFile/5566/4847/0019434_2.pdf",
+   "demo": true
+  }
+ ]
+}
