@@ -577,6 +577,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/plan-marketing.md` | 流程 D 計畫 | 判斷、3 個子代理分工（後端引擎、Agent／API、前端） |
 | `docs/plan-research.md` | 流程 E 計畫 | 判斷、3 個子代理分工（後端引擎、Agent／API／發布、前端） |
 | `docs/plan-service-qa.md` | 流程 F 計畫 | 判斷、2 個子代理分工（後端、前端） |
+| `docs/plan-customer-sync.md` | 客戶端對接計畫 | Brian 的決定（照抄進 `partner/`、`/api/partner`、`#/customer`、入口頁）、子代理分工 |
 | `docs/aws-setup.md` | AWS 設定步驟（F-36，給人看） | 登入、確認 Claude、看服務有沒有被擋、貼憑證、`aws_setup.py`、`aws_check.py`、憑證過期、demo 當天 |
 | `docs/plan-kb-retrieval.md` | 資料檢索計畫 | F-10～F-18 的設計決定（參考 ballast 哪些檔、找不到判斷、引用追蹤、mock 劇本）、步驟、風險 |
 
@@ -597,6 +598,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/changes/README變更_20261204_投研報告Agent.md` | 第九份變更：流程 E 投研報告 Agent | F-160～F-178、T-HN-106～118、鐵律 25～26；計畫見 `docs/plan-research.md`；實作中 |
 | `docs/changes/README變更_20261204_客服品質Agent.md` | 第十份變更：流程 F 客服品質 Agent | F-190～F-199、T-HN-119～125、鐵律 27；計畫見 `docs/plan-service-qa.md`；實作中 |
 | `docs/changes/ClaudeCode指令_20261204_接續完成流程C到F.md` | 12/4 中午的接續指令（程序上當變更文件處理） | 產品方向改成客戶端為主、A～F 當行員後台加分項；同步、盤點中斷子代理、依組員新結構放 C～F、最多 4 個平行子代理、15:00 不開新工作 |
+| `docs/changes/README變更_20261204_客戶端對接.md` | 第十一份變更：客戶端對接 | F-210～F-216、T-HN-126 起、鐵律 28～29；Brian 決定改成把組員程式照抄進來（見 `docs/plan-customer-sync.md`）；實作中 |
 
 ### docs/submission/
 
