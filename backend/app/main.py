@@ -18,6 +18,7 @@ from .api_compliance import router as compliance_router
 from .api_service_qa import router as service_qa_router
 from .api_research import router as research_router
 from .api_marketing import router as marketing_router
+from .partner.api import router as partner_router
 from .api_credit import router as credit_router
 from .auth.deps import ensure_workflow, request_actor, require_login, require_roles
 from .auth.roles import WEALTH_REVIEW_ROLES
@@ -48,6 +49,7 @@ app.include_router(compliance_router)  # 流程 C 法遵檢核 API（F-100～F-1
 app.include_router(service_qa_router)  # 流程 F 客服品質 API（F-190～F-198）
 app.include_router(research_router)  # 流程 E 投研報告 API（F-160～F-174）
 app.include_router(marketing_router)  # 流程 D 行銷企劃 API（F-130～F-143）
+app.include_router(partner_router)  # 客戶端（組員程式照抄，/api/partner/*，不用行員登入；README 第 19 節）
 
 
 class SessionIn(BaseModel):
@@ -384,6 +386,8 @@ def reset() -> dict:
     reset_research()  # 流程 E 的報告回到初始、執行時加入知識庫的月報移除
     from .api_marketing import reset as reset_marketing
     reset_marketing()  # 流程 D 的活動、名單、任務回到初始
+    from .partner.api import reset as partner_reset
+    partner_reset()  # 客戶端的示範客戶狀態回到初始
     return {"status": "reset", "as_of": store.as_of.isoformat()}
 
 

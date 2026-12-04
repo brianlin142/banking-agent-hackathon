@@ -16,6 +16,8 @@ from . import store, tokens
 from .roles import MODULE_WORKFLOW, ROLE_MODULES, role_name, workflows_for
 
 PUBLIC_ROUTES = {("GET", "/api/health"), ("POST", "/api/auth/login")}
+# 客戶端（組員的 AI 金融夥伴，README 第 19 節）不需要行員登入：鐵律 17 的例外（鐵律 29）
+PUBLIC_PREFIXES = ("/api/partner/",)
 QUERY_TOKEN_ROUTES = {("GET", "/api/uploads/{file_id}")}
 
 
@@ -61,7 +63,7 @@ def user_from_token(token: str) -> dict | None:
 
 def require_login(request: Request) -> dict | None:
     key = _route_key(request)
-    if not key[1].startswith("/api/") or key in PUBLIC_ROUTES:
+    if not key[1].startswith("/api/") or key in PUBLIC_ROUTES or key[1].startswith(PUBLIC_PREFIXES):
         return None
     user = user_from_token(_token(request, key in QUERY_TOKEN_ROUTES))
     if user is None:

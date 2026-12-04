@@ -79,7 +79,7 @@ def test_T_HN_058_every_api_requires_login(anon_client):
     assert len(routes) > 30 and ("GET", "/api/me") in routes and ("POST", "/api/sessions") in routes
     bad = []
     for method, path in routes:
-        if (method, path) in PUBLIC:
+        if (method, path) in PUBLIC or path.startswith("/api/partner/"):  # 客戶端不用行員登入（鐵律 29，T-HN-127）
             continue
         r = anon_client.request(method, re.sub(r"\{[^}]+\}", "x", path))
         body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}

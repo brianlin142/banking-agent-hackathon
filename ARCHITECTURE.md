@@ -144,7 +144,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/auth/lockout.py` | 登入鎖定 | 同一 Email 錯 5 次鎖 30 秒，記憶體（重啟就解鎖） |
 | `backend/app/auth/store.py` | 帳號檔 | `ACCOUNTS_FILE`（預設 `data/runtime/accounts.json`，不進 git）；沒檔案時依 `data/auth/demo_accounts.json` 建 5 個示範帳號（預設密碼）；寫檔「暫存檔＋`os.replace`」；登入紀錄最近 10 筆；`list_accounts()`、`get()`、`all_users()`、`pub()`（去掉 pw） |
 | `backend/app/auth/audit.py` | 帳號稽核（只增不改） | `AUTH_AUDIT_LOG`（預設 `data/runtime/auth_audit.jsonl`）；改角色、改權限、改姓名（管理員）、重設密碼；沒有修改或刪除函式 |
-| `backend/app/auth/deps.py` | 驗證依賴 | `require_login`（全站）、`require_roles(*roles)`、`require_admin`、`current_user(request)`、`ensure_workflow(request, wf)`、`api_error(status, code, msg)`、`actor_of(user, fallback)`／`request_actor(request, fallback)`（F-94 稽核的操作者姓名與 user_id） |
+| `backend/app/auth/deps.py` | 驗證依賴 | `require_login`（全站；`PUBLIC_ROUTES` 與 `PUBLIC_PREFIXES`＝`/api/partner/` 不用登入）、`require_roles(*roles)`、`require_admin`、`current_user(request)`、`ensure_workflow(request, wf)`、`api_error(status, code, msg)`、`actor_of(user, fallback)`／`request_actor(request, fallback)`（F-94 稽核的操作者姓名與 user_id） |
 
 ### backend/app/compliance/
 
@@ -207,6 +207,55 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/service_qa/rules.py` | 評分表與 R-QA 規則（純程式） | 依評分表權重算分；R-QA05 程式觸發先標「待 AI 確認」不扣分；客訴風險三條件（2 個以上高、1 個中） |
 | `backend/app/service_qa/masking.py` | 個資遮罩 | 身分證字號、帳號、電話遮罩後才顯示與儲存 |
 | `backend/app/service_qa/engine.py` | 品檢流程 | 逐字稿 → 程式檢核 → 情緒 → AI 發現 → 分數與風險 → 輔導卡草稿；批次摘要（平均分、通過率、常見問題、需回電） |
+
+### backend/app/partner/
+
+這個資料夾做什麼：客戶端後端（組員的 AI 金融夥伴，來源 `jousinliAaron1224/sme-loan-agent` commit `7b59d45`，照抄；README 第 19 節、鐵律 28～29）。內部用相對 import；API 掛在 `/api/partner/*`，不需要行員登入。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/partner/` | 客戶端後端 | |
+| `backend/app/partner/agent/` | Agent | |
+| `backend/app/partner/engine/` | 計算 | |
+| `backend/app/partner/llm/` | 模型轉接 | |
+| `backend/app/partner/modules/` | 模組 | |
+| `backend/app/partner/modules/sme_loan/` | 企業貸款 | |
+| `backend/app/partner/__init__.py` | package 標記 | 照抄 |
+| `backend/app/partner/api.py` | 客戶端 API（原組員 `main.py`）：`router`（前綴 `/api/partner`，自訂 `route_class` 維持原本錯誤形狀 400 `{error}`／404／409 `{confirm}`）：health、demo/reset、modules、customer（狀態）、customer/chat、customer/event、customer/callback、customer/estimate、customer/forms/{code}、products/{code}、documents/{code}、sources、source-images/{檔名}（防路徑穿越）、bank/case、bank/events；`reset()` | 整合時改過 |
+| `backend/app/partner/bank.py` | 銀行端模式（auto 逐站自動通過／external） | 照抄 |
+| `backend/app/partner/config.py` | 設定：`PARTNER_DATA_DIR`（預設 `data/partner`）、`PARTNER_RUNTIME_DIR`（預設 `data/partner/runtime`，不進 git） | 整合時改過 |
+| `backend/app/partner/evidence.py` | 憑證（每個數字附來源文件與位置） | 照抄 |
+| `backend/app/partner/panels.py` | 工作面板資料 | 照抄 |
+| `backend/app/partner/progress.py` | 送件後的進度軸 | 照抄 |
+| `backend/app/partner/state.py` | 示範客戶狀態（存 `runtime/state.json`，所有訪客共用一位 demo 客戶） | 照抄 |
+| `backend/app/partner/agent/__init__.py` | package 標記 | 照抄 |
+| `backend/app/partner/agent/loop.py` | 客戶端 Agent 迴圈 | 照抄 |
+| `backend/app/partner/agent/prompts.py` | 提示詞 | 照抄 |
+| `backend/app/partner/engine/__init__.py` | package 標記 | 照抄 |
+| `backend/app/partner/engine/assess.py` | 評估 | 照抄 |
+| `backend/app/partner/engine/crossval.py` | 交叉驗證 | 照抄 |
+| `backend/app/partner/engine/documents.py` | 文件齊備 | 照抄 |
+| `backend/app/partner/engine/financials.py` | 財務比率 | 照抄 |
+| `backend/app/partner/engine/fivep.py` | 5P 評分 | 照抄 |
+| `backend/app/partner/engine/guarantee.py` | 信保 | 照抄 |
+| `backend/app/partner/engine/need.py` | 資金需求 | 照抄 |
+| `backend/app/partner/engine/products.py` | 貸款方案 | 照抄 |
+| `backend/app/partner/engine/store.py` | 資料讀取 | 照抄 |
+| `backend/app/partner/engine/text.py` | 文字工具 | 照抄 |
+| `backend/app/partner/llm/__init__.py` | package 標記 | 照抄 |
+| `backend/app/partner/llm/gateway.py` | 轉接本 repo 的 `app.llm.gateway.get_gateway()`（鐵律 1）；主閘道是 mock 時直接用組員劇本（`mock_partner`）；真模型失敗或設定錯誤退回 mock | 整合時改過 |
+| `backend/app/partner/llm/guard.py` | 輸出檢查 | 照抄 |
+| `backend/app/partner/llm/types.py` | 沿用 `app.llm.types` | 照抄 |
+| `backend/app/partner/modules/__init__.py` | package 標記 | 照抄 |
+| `backend/app/partner/modules/registry.py` | 模組註冊 | 照抄 |
+| `backend/app/partner/modules/sme_loan/__init__.py` | 企業貸款模組 | 照抄 |
+| `backend/app/partner/modules/sme_loan/const.py` | 常數 | 照抄 |
+| `backend/app/partner/modules/sme_loan/facts.py` | 事實整理 | 照抄 |
+| `backend/app/partner/modules/sme_loan/flow.py` | 諮詢 → 送件 → 進度流程 | 照抄 |
+| `backend/app/partner/modules/sme_loan/forms.py` | 申請表單 | 照抄 |
+| `backend/app/partner/modules/sme_loan/present.py` | 畫面資料 | 照抄 |
+| `backend/app/partner/modules/sme_loan/service.py` | 服務邏輯 | 照抄 |
+| `backend/app/partner/modules/sme_loan/tools.py` | Agent 工具（`save_fields`、`focus_field`…） | 照抄 |
 
 ### backend/app/agent/
 
@@ -276,6 +325,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/llm/providers/mock_service_qa.py` | 流程 F 離線劇本（F-198） | 批次品檢 6 通：QA-01 100、QA-02 70（R-QA02 重大缺失）、QA-03 60（R-QA03＋R-QA05 可轉法遵）、QA-04 90（風險高需回電）、QA-05 90、QA-06 80；問 AI 回 R-QA05 時間與原句；`mock_provider.py` 看工具清單有 `run_scorecard` 分派 |
 | `backend/app/llm/providers/mock_research.py` | 流程 E 離線劇本（F-174） | RS-2026-11：快照 → 顯著變動（MV-01 多重資產 +2.25σ、MV-02 全球公債 +2.01σ）→ 新聞與總經 → 觀點 → 寫段落 → 檢查（R-RS04、R-RS06 BLOCK → 修正）→ 審稿員 ≥3 題含 high（CPI 矛盾）→ 客戶版送法遵 → 發布確認卡；`dispatch()` 在 `MockProvider.complete` 最前面 |
 | `backend/app/llm/providers/mock_marketing.py` | 流程 D 離線劇本（F-143） | MK-001：讀活動 → 查知識庫 → 客群（35～64 歲、60 天內定存到期、現金比例 >40%）→ 漏斗 367 → 最終 225 → 預估 → 企劃書 → 文案（LINE「穩穩領息」被 R-CP01 擋、簡訊漏拒收說明被 R-MK10 擋，改寫通過）→ 送法遵 → 主管核准 → 派發（周理專 40 位含 W006）；`mock_provider.py` 看工具清單有 `draft_copy` 分派 |
+| `backend/app/llm/providers/mock_partner.py` | 客戶端離線劇本（組員的 mock） | `PartnerMockProvider`、`complete()`、`is_partner(tools)`（工具清單有 `save_fields`／`focus_field`）；`mock_provider.py` 最前面分派 |
 
 ### backend/app/cloud/
 
@@ -507,6 +557,9 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_service_qa.py` | T-HN-119～125 | 流程註冊與權限、評分、發現驗證、客訴風險、輔導卡確認、轉法遵、個資遮罩、批次品檢斷網端到端 |
 | `backend/tests/test_research_flow.py` | T-HN-106、113～116、118 | 權限、RS-2026-11 斷網端到端（BLOCK → 修正、審稿 high、客戶版送法遵、研究員確認 403、主管發布）、發布後 B 搜得到月報、重置後移除 |
 | `backend/tests/test_marketing_flow.py` | T-HN-092、099～105 | 權限、MK-001 斷網端到端（漏斗、文案被擋再改、三張確認卡、行銷專員確認 403、派發任務）、加回客戶規則 |
+| `backend/tests/test_partner_engine.py` | 客戶端計算（照搬組員測試） | |
+| `backend/tests/test_partner_flow.py` | 客戶端流程（照搬＋新增） | 斷網 mock 諮詢 → 送出 → 撥款、憑證圖防路徑穿越、錯誤回應形狀、mock 分派 |
+| `backend/tests/test_partner_public.py` | T-HN-127 | 不用登入就能打 `/api/partner/*`、行員端仍要登入、重置 Demo 含客戶端 |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock（子行程用暫存帳號檔、先用管理員登入）：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_auth_login.py` | T-HN-058～061、068 | 從路由表自動列出所有 `/api/*`，沒 token 都 401；5 個示範帳號登入與 `/api/me`；鎖定（可替換時鐘）；token 竄改、過期、別的 secret；登入紀錄 10 筆 |
 | `backend/tests/test_auth_account.py` | T-HN-062～064、067 | 改密碼各種錯誤碼；個人資料；帳號管理（403、改角色、重設密碼、最後一位管理員 409、稽核只增不改）；帳號持久與重置 Demo 不影響帳號 |
@@ -556,6 +609,14 @@ FastAPI  backend/app/main.py ─────────────────
 | `data/service_qa/` | 流程 F 客服假資料 [整批]（F-191，全部虛構） | `agents.json`、`calls.json`（6 通）、`scorecard.json`（評分表與權重）、`policy_qa.json`（客訴風險條件、關鍵詞） |
 | `data/service_qa/transcripts/` | 逐字稿 [整批] | QA-01～06，格式同 B 的逐字稿 fixture |
 | `data/service_qa/sentiment/` | 情緒 fixture [整批] | QA-01～06，格式同 F-37 |
+| `data/partner/` | 客戶端資料 [整批]（照抄組員 repo，全部虛構） | `credit/`（10 家企業與申貸案）、`products/`（貸款方案）、`kb/`、`demo/`（進度與憑證圖 `sources/`）、`templates/`（公開表單欄位摘要）；`SOURCE.md` 記來源 commit 與整合時的改動；`runtime/` 不進 git |
+| `data/partner/credit/` | 企業與申貸案 [整批] | |
+| `data/partner/demo/` | demo 檔 [整批] | |
+| `data/partner/demo/sources/` | 憑證圖 [整批] | `GET /api/partner/source-images/{檔名}` |
+| `data/partner/kb/` | 授信知識 [整批] | |
+| `data/partner/products/` | 貸款方案 [整批] | |
+| `data/partner/templates/` | 銀行表單欄位摘要 [整批] | |
+| `data/partner/templates/download_templates.sh` | 組員下載公開表單的腳本（照抄，執行時不需要） | |
 | `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；45 題：42 題有答案（含商品代號題、11 題授信題、4 題法遵題）、3 題找不到 |
 | `data/kb/` | 文件知識庫 [整批] | 60 份虛構文件 `KB-類別-編號_名稱.md`（法遵（對象 compliance，F-102）：法規摘要 REG-08～11、示範內規 POL-06～08、裁罰案例 CASE-01～02；財管：內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ；授信（對象 rm）：內規 CR 8、產業 IND 5、法規摘要 REG-05～07），只有這個資料夾會被索引。格式見第 3 節 |
 | `data/seed/` | 種子資料 [整批] | 6 個 JSON 檔（`metadata`、`customers`、`accounts`、`transactions`、`loans`、`financials`），由 `python scripts/generate_data.py`（種子 20261203）產生；可手改，但改產生器後要重跑。欄位見第 3 節 |

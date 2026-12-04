@@ -229,6 +229,9 @@ class MockProvider:
     model = "mock-script-v1"
 
     def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
+        from .mock_partner import complete as partner_complete, is_partner
+        if is_partner(tools):  # 客戶端（F-213）：工具清單有 save_fields／focus_field
+            return partner_complete(system, messages, tools)
         from .mock_research import dispatch as research_dispatch  # 流程 E（F-174）：撰寫與 AI 審稿員
         r = research_dispatch(system, messages, tools)
         if r is not None:
