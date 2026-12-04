@@ -7,6 +7,11 @@
   {"user_id": "CR01", "name": "林審查（虛構）", "role": "credit_reviewer", "perm": "member", "email": "reviewer@workbench.demo", "avatar_color": "#3F6B4E"},
   {"user_id": "CP01", "name": "吳法遵（虛構）", "role": "compliance_officer", "perm": "member", "email": "compliance@workbench.demo", "avatar_color": "#6B4E9B"},
   {"user_id": "CP02", "name": "許主管（虛構）", "role": "compliance_head", "perm": "member", "email": "compliance-head@workbench.demo", "avatar_color": "#8A1C1C"},
+  {"user_id": "MK01", "name": "蔡企劃（虛構）", "role": "marketing_planner", "perm": "member", "email": "marketing@workbench.demo", "avatar_color": "#C8161D"},
+  {"user_id": "MK02", "name": "鄭主管（虛構）", "role": "marketing_head", "perm": "member", "email": "marketing-head@workbench.demo", "avatar_color": "#8A1C1C"},
+  {"user_id": "RS01", "name": "江研究（虛構）", "role": "researcher", "perm": "member", "email": "research@workbench.demo", "avatar_color": "#2F5D8A"},
+  {"user_id": "RS02", "name": "孫主管（虛構）", "role": "research_head", "perm": "member", "email": "research-head@workbench.demo", "avatar_color": "#3F6B4E"},
+  {"user_id": "SQ01", "name": "何主管（虛構）", "role": "service_supervisor", "perm": "member", "email": "service-qa@workbench.demo", "avatar_color": "#6B4E9B"},
   {"user_id": "ADM01", "name": "系統管理員（虛構）", "role": "admin", "perm": "admin", "email": "admin@workbench.demo", "avatar_color": "#4A4A4A"}
  ]
 }

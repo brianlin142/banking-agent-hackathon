@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { ModuleId } from "./auth/types";
 
-export type RouteName = "login" | "home" | "wealth" | "credit" | "compliance" | "kb" | "account" | "admin_users" | "retail";
+export type RouteName = "login" | "home" | "wealth" | "credit" | "compliance" | "marketing" | "research" | "service_qa" | "kb" | "account" | "admin_users" | "retail";
 
 export interface Route {
   name: RouteName;
@@ -17,6 +17,9 @@ export const ROUTES: Record<RouteName, { path: string; module: ModuleId | null; 
   wealth: { path: "/wealth", module: "wealth", label: "財管建議書" },
   credit: { path: "/credit", module: "credit", label: "授信報告" },
   compliance: { path: "/compliance", module: "compliance", label: "法遵檢核" },
+  marketing: { path: "/marketing", module: "marketing", label: "行銷企劃" },
+  research: { path: "/research", module: "research", label: "投研報告" },
+  service_qa: { path: "/service-qa", module: "service_qa", label: "客服品質" },
   kb: { path: "/kb", module: "kb", label: "知識庫" },
   account: { path: "/account", module: "account", label: "個人帳戶" },
   admin_users: { path: "/admin/users", module: "admin", label: "帳號管理" },

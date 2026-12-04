@@ -26,8 +26,20 @@ EXPECTED = {
              ["compliance", "kb", "account"], "advisor"),
     "CP02": ("compliance-head@workbench.demo", "compliance_head", "member", "法遵主管", "法令遵循處",
              ["compliance", "kb", "account"], "supervisor"),
+    # 流程 D、E、F（README 第 16～18 節）
+    "MK01": ("marketing@workbench.demo", "marketing_planner", "member", "行銷企劃", "行銷企劃部",
+             ["marketing", "kb", "account"], "advisor"),
+    "MK02": ("marketing-head@workbench.demo", "marketing_head", "member", "行銷主管", "行銷企劃部",
+             ["marketing", "kb", "account"], "supervisor"),
+    "RS01": ("research@workbench.demo", "researcher", "member", "投資研究員", "財富管理部投資研究科",
+             ["research", "kb", "account"], "advisor"),
+    "RS02": ("research-head@workbench.demo", "research_head", "member", "研究主管", "財富管理部投資研究科",
+             ["research", "kb", "account"], "supervisor"),
+    "SQ01": ("service-qa@workbench.demo", "service_supervisor", "member", "客服主管", "客服中心",
+             ["service_qa", "kb", "account"], "supervisor"),
     "ADM01": ("admin@workbench.demo", "admin", "admin", "系統管理員", "資訊處",
-              ["wealth", "credit", "compliance", "kb", "account", "admin", "retail"], "advisor"),
+              ["wealth", "credit", "compliance", "marketing", "research", "service_qa", "kb", "account", "admin", "retail"],
+              "advisor"),
 }
 
 

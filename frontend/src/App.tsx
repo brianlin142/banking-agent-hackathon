@@ -9,6 +9,9 @@ import type { Me } from "./auth/types";
 import { href, navigate, ROUTES, useRoute, type Route, type RouteName } from "./router";
 import { AppShell } from "./shell/AppShell";
 import { CompliancePage } from "./compliance/CompliancePage";
+import { MarketingPage } from "./marketing/MarketingPage";
+import { ResearchPage } from "./research/ResearchPage";
+import { ServiceQaPage } from "./service_qa/ServiceQaPage";
 import { HomePage } from "./shell/HomePage";
 import { KbPage } from "./shell/KbPage";
 import { needRoleText } from "./shell/nav";
@@ -22,7 +25,10 @@ const WORKBENCHES: { route: WbRoute; workflowId: WorkflowId; param: string }[] =
   { route: "retail", workflowId: "retail_demo", param: "customer" },
 ];
 /** 外框＝一個畫面高、裡面各區自己捲動的頁 */
-const FILL: RouteName[] = ["wealth", "credit", "compliance", "retail", "kb"];
+/** 流程 C～F 的模組頁：進過就一直掛著（切頁不丟進度） */
+type ModPage = "compliance" | "marketing" | "research" | "service_qa";
+const MOD_PAGES: ModPage[] = ["compliance", "marketing", "research", "service_qa"];
+const FILL: RouteName[] = ["wealth", "credit", "compliance", "marketing", "research", "service_qa", "retail", "kb"];
 
 /** 登入後要回去的頁（只接受站內路徑，不回登入頁） */
 function safeNext(next: string | undefined): string {
@@ -51,7 +57,7 @@ export default function App() {
 }
 
 function Workspace({ me, route }: { me: Me; route: Route }) {
-  const [visited, setVisited] = useState<Partial<Record<WbRoute | "compliance", boolean>>>({});
+  const [visited, setVisited] = useState<Partial<Record<WbRoute | ModPage, boolean>>>({});
   const [flash, setFlash] = useState("");
   const [adminView, setAdminView] = useState<{ wealth: ViewRole; credit: ViewRole }>({ wealth: "advisor", credit: "advisor" });
 
@@ -73,7 +79,7 @@ function Workspace({ me, route }: { me: Me; route: Route }) {
   }, [route.raw, route.name, known, allowed, module]);
 
   useEffect(() => {
-    if (page === "wealth" || page === "credit" || page === "retail" || page === "compliance") setVisited((v) => (v[page] ? v : { ...v, [page]: true }));
+    if (page === "wealth" || page === "credit" || page === "retail" || MOD_PAGES.includes(page as ModPage)) setVisited((v) => (v[page as WbRoute | ModPage] ? v : { ...v, [page]: true }));
   }, [page]);
 
   // 管理員：網址的 ?view=supervisor（首頁海報「待覆核」「待審案件」的連結）預設「檢視身分」；一般帳號照 me.view
@@ -97,12 +103,18 @@ function Workspace({ me, route }: { me: Me; route: Route }) {
       {page === "kb" && <KbPage params={route.params} />}
       {page === "account" && <AccountPage />}
       {page === "admin_users" && <AdminUsersPage />}
-      {(visited.compliance || page === "compliance") && (
-        // 流程 C（README 第 15 節）：進過就一直掛著，切頁不丟進度
-        <div className="shell-page" hidden={page !== "compliance"}>
-          <CompliancePage params={page === "compliance" ? route.params : {}} view={isAdmin ? "admin" : me.view} />
-        </div>
-      )}
+      {MOD_PAGES.map((m) => {
+        if (!visited[m] && page !== m) return null;
+        const props = { params: page === m ? route.params : {}, view: (isAdmin ? "admin" : me.view) as "advisor" | "supervisor" | "admin" };
+        return (
+          <div key={m} className="shell-page" hidden={page !== m}>
+            {m === "compliance" && <CompliancePage {...props} />}
+            {m === "marketing" && <MarketingPage {...props} />}
+            {m === "research" && <ResearchPage {...props} />}
+            {m === "service_qa" && <ServiceQaPage {...props} />}
+          </div>
+        );
+      })}
       {WORKBENCHES.map((w) =>
         visited[w.route] || page === w.route ? (
           <div key={w.route} className="shell-page" hidden={page !== w.route}>

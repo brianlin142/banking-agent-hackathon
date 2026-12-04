@@ -19,10 +19,15 @@ export const ROLES: Record<Role, RoleInfo> = {
   admin: { name: "系統管理員", dept: "資訊處", short: "管理員", color: "#4A4A4A" },
   compliance_officer: { name: "法遵專員", dept: "法令遵循處", short: "法遵專員", color: "#6B4E9B" },
   compliance_head: { name: "法遵主管", dept: "法令遵循處", short: "法遵主管", color: "#8A1C1C" },
+  marketing_planner: { name: "行銷企劃", dept: "行銷企劃部", short: "行銷企劃", color: "#C8161D" },
+  marketing_head: { name: "行銷主管", dept: "行銷企劃部", short: "行銷主管", color: "#8A1C1C" },
+  researcher: { name: "投資研究員", dept: "財富管理部投資研究科", short: "研究員", color: "#2F5D8A" },
+  research_head: { name: "研究主管", dept: "財富管理部投資研究科", short: "研究主管", color: "#3F6B4E" },
+  service_supervisor: { name: "客服主管", dept: "客服中心", short: "客服主管", color: "#6B4E9B" },
 };
 
 /** 下拉與列表的固定順序 */
-export const ROLE_ORDER: Role[] = ["advisor", "wealth_supervisor", "rm", "credit_reviewer", "compliance_officer", "compliance_head", "admin"];
+export const ROLE_ORDER: Role[] = ["advisor", "wealth_supervisor", "rm", "credit_reviewer", "compliance_officer", "compliance_head", "marketing_planner", "marketing_head", "researcher", "research_head", "service_supervisor", "admin"];
 
 export const PERM_NAME: Record<Perm, string> = { admin: "管理員", member: "一般" };
 export const PERM_ORDER: Perm[] = ["admin", "member"];
@@ -32,6 +37,9 @@ export const MODULE_NAME: Record<ModuleId, string> = {
   wealth: "財管建議書",
   credit: "授信報告",
   compliance: "法遵檢核",
+  marketing: "行銷企劃",
+  research: "投研報告",
+  service_qa: "客服品質",
   kb: "知識庫",
   account: "個人帳戶",
   admin: "帳號管理",
@@ -47,6 +55,11 @@ export const DEMO_ACCOUNTS: { role: Role; email: string }[] = [
   { role: "credit_reviewer", email: "reviewer@workbench.demo" },
   { role: "compliance_officer", email: "compliance@workbench.demo" },
   { role: "compliance_head", email: "compliance-head@workbench.demo" },
+  { role: "marketing_planner", email: "marketing@workbench.demo" },
+  { role: "marketing_head", email: "marketing-head@workbench.demo" },
+  { role: "researcher", email: "research@workbench.demo" },
+  { role: "research_head", email: "research-head@workbench.demo" },
+  { role: "service_supervisor", email: "service-qa@workbench.demo" },
   { role: "admin", email: "admin@workbench.demo" },
 ];
 
