@@ -23,7 +23,11 @@ export interface QaSegment {
 export interface QaSentiment {
   service: string;
   mode: "aws" | "mock";
-  points: { seg_id: number; start: number; label: SentimentLabel; negative: number }[];
+  /** negative＝Comprehend 的負面分數（0～1）；is_negative＝這段判為負面；value＝正面減負面（-1～1，畫曲線用） */
+  points: { seg_id: number; start: number; label: SentimentLabel; negative: number; is_negative?: boolean; value?: number }[];
+  negative_count?: number;
+  /** aws 失敗改用示範結果時的說明 */
+  fallback?: string;
 }
 
 /** 評分表一條規則的結果（run_scorecard，純程式；R-QA05 由 AI 判讀確認） */
@@ -41,6 +45,16 @@ export interface QaRuleResult {
   /** 一句話說明 */
   message: string;
   checked_by: "program" | "program+ai";
+  // ── 後端多給的欄位（backend/app/service_qa/types.py）──
+  /** pass｜fail｜suspect（R-QA05 程式觸發、待 AI 確認，不扣分）｜na（不適用，算通過） */
+  status?: "pass" | "fail" | "suspect" | "na";
+  time_label?: string;
+  /** 觸發的詞（標色用） */
+  phrase?: string;
+  /** 相關段落（R-QA05 可能有好幾段） */
+  seg_ids?: number[];
+  /** R-QA05 由哪個 AI 發現確認 */
+  confirmed_by?: string | null;
 }
 
 /** AI 判讀的發現（add_qa_finding；程式驗證過原句與時間點） */
@@ -51,6 +65,12 @@ export interface QaFinding {
   time: number;
   quote: string;
   message: string;
+  seg_id?: number;
+  category_label?: string;
+  time_label?: string;
+  role?: "客服" | "客戶";
+  /** score（確認 R-QA05）｜risk（未解決）｜none（只進輔導卡） */
+  affects?: "score" | "risk" | "none";
 }
 
 /** 客訴風險（程式算：負面段數、關鍵詞、AI 判讀未解決） */
@@ -60,6 +80,9 @@ export interface QaRiskDetail {
   negative_count: number;
   keywords: string[];
   unresolved: boolean;
+  level_key?: "high" | "medium" | "low";
+  /** 符合幾個條件（≥2 高、1 中、0 低） */
+  conditions?: number;
 }
 
 /** 輔導卡一項：問題、原句與時間、建議說法、範例句 */
@@ -80,6 +103,8 @@ export interface Coaching {
   edited_by_human: boolean;
   sent_at: string | null;
   sent_by: string;
+  updated_at?: string;
+  drafted_by?: string;
 }
 
 /** 轉法遵（POST /api/compliance/reviews，source_workflow=service_qa） */
@@ -87,6 +112,10 @@ export interface QaEscalation {
   case_id: string;
   escalated_at: string;
   by: string;
+  /** 流程 C 不在時是 CP-MOCK-…（mock=true） */
+  mock?: boolean;
+  title?: string;
+  excerpt?: string;
 }
 
 /** 清單一列（GET /api/service-qa/calls 的 calls[]） */
@@ -106,6 +135,12 @@ export interface QaCallSummary {
   has_misselling: boolean;
   coaching_status: CoachingStatus;
   escalation: QaEscalation | null;
+  employee_no?: string;
+  duration_label?: string;
+  customer_name?: string;
+  /** 有重大缺失（R-QA02） */
+  major_fail?: boolean;
+  finding_count?: number;
 }
 
 /** 批次摘要：平均分數、各項通過率、常見問題前三名、需回電清單 */
@@ -117,6 +152,8 @@ export interface QaBatchSummary {
   top_issues: { rule_id: QaRuleId; label: string; count: number }[];
   callbacks: { call_id: string; agent_name: string; topic: string; reasons: string[] }[];
   ran_at: string | null;
+  risk_counts?: Record<QaRisk, number>;
+  batch_status?: "idle" | "running" | "done";
 }
 
 /** GET /api/service-qa/calls */
@@ -125,6 +162,8 @@ export interface QaCallsResponse {
   summary: QaBatchSummary;
   /** 批次品檢與「問 AI」用的 session（還沒跑過可為空字串） */
   session_id: string;
+  /** 評分表（規則、權重） */
+  scorecard?: { rule_id: QaRuleId; label: string; item: string; weight: number; major: boolean; checked_by: string }[];
 }
 
 /** GET /api/service-qa/calls/{call_id} */
@@ -144,6 +183,7 @@ export interface QaCallDetail extends QaCallSummary {
 export interface QaEscalateResult {
   case_id: string;
   call: QaCallDetail;
+  escalation?: QaEscalation;
 }
 
 /** 批次品檢每通的步驟（18.1） */
@@ -154,4 +194,8 @@ export type ServiceQaEvent =
   | AgentEvent
   | { type: "qa_progress"; index: number; total: number; call_id: string; step: QaStep; label: string; done: boolean }
   | { type: "call_scored"; call: QaCallSummary; summary?: QaBatchSummary }
-  | { type: "coaching_sent"; call_id: string; coaching: Coaching };
+  | { type: "coaching_sent"; call_id: string; coaching: Coaching }
+  | { type: "batch_start"; total: number; call_ids: string[] }
+  | { type: "batch_done"; summary: QaBatchSummary }
+  | { type: "finding_added"; call_id: string; finding: QaFinding };
+// 批次品檢時 Agent 的事件（tool_call、tool_result…）多一個 qa_call（通話編號）。
