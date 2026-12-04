@@ -162,7 +162,7 @@
 .home-pwnotice button { border: 0; background: none; color: var(--warn); font-size: 1rem; }
 
 /* F-93 首頁搜尋框 */
-.home-search { margin: 0 0 22px; }
+.home-search { margin: 26px 0 4px; }
 .home-search-box { display: flex; align-items: center; gap: 10px; background: var(--brand-tint); border: 1px solid #F3B5B7; border-radius: 999px; padding: 6px 6px 6px 18px; color: var(--brand); }
 .home-search-box input { flex: 1; border: 0; background: none; font: inherit; font-size: 1rem; padding: 8px 0; outline: none; color: var(--ink); }
 .home-search-box button { border: 0; background: var(--brand); color: #fff; border-radius: 999px; padding: 8px 22px; }

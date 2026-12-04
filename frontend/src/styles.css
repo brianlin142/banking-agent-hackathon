@@ -305,3 +305,8 @@ button.cite:hover { background: #F9D3D5; }
 
 .brand { display: inline-flex; align-items: center; gap: 8px; }
 .brand-logo { width: 28px; height: 28px; }
+
+/* 合規規則的嚴重度標籤：流程 A 的 .sev（審查員提問）後來蓋掉了底色，這裡補回（WARN 原本白字淡灰底看不清） */
+.rule .sev-block { background: var(--block); color: #fff; }
+.rule .sev-warn { background: #c98a00; color: #fff; }
+.rule .sev-info { background: #8a949e; color: #fff; }

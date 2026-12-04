@@ -202,7 +202,6 @@ export function HomePage() {
       )}
 
       <div className="home-wrap">
-        {can("kb") && <HomeSearch />}
         <section className="home-features" aria-label="功能入口">
           {features.map((f) => {
             const ok = can(f.module);
@@ -222,6 +221,8 @@ export function HomePage() {
             );
           })}
         </section>
+
+        {can("kb") && <HomeSearch />}
 
         <div className="home-grid">
           <section className="home-card">
