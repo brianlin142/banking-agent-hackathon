@@ -112,3 +112,38 @@ export function IconCompliance(p: IconProps) {
     </Svg>
   );
 }
+
+/** 行銷企劃：擴音器 */
+export function IconMarketing(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M8 20h6l16-8v24l-16-8H8z" />
+      <path d="M14 28l3 10h5l-2-10" />
+      <path d="M36 18c2.5 1.5 4 3.8 4 6s-1.5 4.5-4 6" />
+    </Svg>
+  );
+}
+
+/** 投研報告：折線圖＋放大鏡 */
+export function IconResearch(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M8 40V8M8 40h32" />
+      <path d="m13 31 7-8 6 5 9-11" />
+      <circle cx="34" cy="31" r="5" />
+      <path d="m38 35 4 4" />
+    </Svg>
+  );
+}
+
+/** 客服品質：耳機＋打勾 */
+export function IconServiceQa(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M10 28v-4a14 14 0 0 1 28 0v4" />
+      <rect x="8" y="26" width="7" height="11" rx="2" />
+      <rect x="33" y="26" width="7" height="11" rx="2" />
+      <path d="m19 31 4 4 7-8" />
+    </Svg>
+  );
+}

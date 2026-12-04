@@ -18,9 +18,15 @@ ROLES: dict[str, dict] = {
     # 流程 C 法遵檢核（README 第 15 節）
     "compliance_officer": {"name": "法遵專員", "dept": "法令遵循處"},
     "compliance_head": {"name": "法遵主管", "dept": "法令遵循處"},
+    # 流程 D 行銷企劃（第 16 節）、E 投研報告（第 17 節）、F 客服品質（第 18 節）
+    "marketing_planner": {"name": "行銷企劃", "dept": "行銷企劃部"},
+    "marketing_head": {"name": "行銷主管", "dept": "行銷企劃部"},
+    "researcher": {"name": "投資研究員", "dept": "財富管理部投資研究科"},
+    "research_head": {"name": "研究主管", "dept": "財富管理部投資研究科"},
+    "service_supervisor": {"name": "客服主管", "dept": "客服中心"},
 }
 
-ALL_MODULES = ("wealth", "credit", "compliance", "kb", "account", "admin", "retail")
+ALL_MODULES = ("wealth", "credit", "compliance", "marketing", "research", "service_qa", "kb", "account", "admin", "retail")
 
 ROLE_MODULES: dict[str, tuple[str, ...]] = {
     "advisor": ("wealth", "kb", "account"),
@@ -30,12 +36,20 @@ ROLE_MODULES: dict[str, tuple[str, ...]] = {
     "admin": ALL_MODULES,
     "compliance_officer": ("compliance", "kb", "account"),
     "compliance_head": ("compliance", "kb", "account"),
+    "marketing_planner": ("marketing", "kb", "account"),
+    "marketing_head": ("marketing", "kb", "account"),
+    "researcher": ("research", "kb", "account"),
+    "research_head": ("research", "kb", "account"),
+    "service_supervisor": ("service_qa", "kb", "account"),
 }
 
 MODULE_WORKFLOW: dict[str, str] = {
     "wealth": "wealth_proposal",
     "credit": "credit_memo",
     "retail": "retail_demo",
+    "marketing": "marketing_campaign",
+    "research": "research_report",
+    "service_qa": "service_qa",
 }
 
 # 一個模組有多個流程時（流程 C：C1 文件審查、C2 法規異動）
@@ -51,6 +65,11 @@ ROLE_VIEW: dict[str, str] = {
     "admin": "advisor",
     "compliance_officer": "advisor",     # 審查人
     "compliance_head": "supervisor",     # 核決人
+    "marketing_planner": "advisor",
+    "marketing_head": "supervisor",      # 核准企劃
+    "researcher": "advisor",
+    "research_head": "supervisor",       # 核准發布
+    "service_supervisor": "supervisor",
 }
 
 ROLE_POSTERS: dict[str, tuple[str, str, str]] = {
@@ -61,6 +80,11 @@ ROLE_POSTERS: dict[str, tuple[str, str, str]] = {
     "admin": ("system", "review_queue", "credit_queue"),
     "compliance_officer": ("review_queue_cp", "reg_updates", "latest_rules"),
     "compliance_head": ("opinion_pending", "reg_updates", "latest_rules"),
+    "marketing_planner": ("opportunities", "campaigns_running", "latest_rules"),
+    "marketing_head": ("plan_pending", "campaigns_running", "latest_rules"),
+    "researcher": ("report_status", "market_moves", "latest_rules"),
+    "research_head": ("report_pending", "market_moves", "latest_rules"),
+    "service_supervisor": ("callbacks", "qa_summary", "latest_rules"),
 }
 
 PERMS = ("admin", "member")
@@ -70,6 +94,11 @@ WEALTH_REVIEW_ROLES = ("wealth_supervisor", "admin")   # /api/review/queue、POS
 CREDIT_DECISION_ROLES = ("credit_reviewer", "admin")   # POST /api/credit/reports/{id}/decision
 COMPLIANCE_ROLES = ("compliance_officer", "compliance_head", "admin")   # /api/compliance/*（送審除外）
 COMPLIANCE_SIGN_ROLES = ("compliance_head", "admin")   # submit_opinion、create_notice 的確認（鐵律 20）
+MARKETING_ROLES = ("marketing_planner", "marketing_head", "admin")
+MARKETING_APPROVE_ROLES = ("marketing_head", "admin")    # 核准企劃、派發名單
+RESEARCH_ROLES = ("researcher", "research_head", "admin")
+RESEARCH_PUBLISH_ROLES = ("research_head", "admin")      # 核准發布月報
+SERVICE_QA_ROLES = ("service_supervisor", "admin")
 
 
 def role_name(role: str) -> str:

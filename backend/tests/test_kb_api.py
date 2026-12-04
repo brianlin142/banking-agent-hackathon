@@ -3,8 +3,9 @@
 
 def test_T_HN_009_api_list_documents(client, no_network):
     docs = client.get("/api/kb/docs").json()
-    assert len(docs) == 51
-    assert [d["doc_id"] for d in docs][:15] == ([f"KB-CR-{i:02d}" for i in range(1, 9)] + ["KB-DISC-01", "KB-FAQ-01"]
+    assert len(docs) == 60
+    assert [d["doc_id"] for d in docs][:17] == (["KB-CASE-01", "KB-CASE-02"]
+                                                + [f"KB-CR-{i:02d}" for i in range(1, 9)] + ["KB-DISC-01", "KB-FAQ-01"]
                                                 + [f"KB-IND-{i:02d}" for i in range(1, 6)])
     assert {d["doc_id"] for d in docs} >= {"KB-PROD-WP001", "KB-PROD-WP024", "KB-REG-04", "KB-REG-07"}
     for d in docs:

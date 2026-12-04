@@ -80,7 +80,7 @@ FastAPI  backend/app/main.py ─────────────────
 ├── data/kb/ + data/kb_golden.jsonl     虛構財管文件 35 份＋檢索黃金集 30 題
 ├── data/demo/ (+ fixtures/)           示範對帳單圖片；AWS 服務與看圖的示範結果（逐字稿、Guardrails、情緒、對帳單），mock 與 aws 失敗備援用
 ├── docs/ (+ changes/, submission/)     計畫、初始化指令、變更文件、交件範本
-├── frontend/ (+ public/, src/, src/auth/, src/shell/, src/compliance/, src/components/) React 前端
+├── frontend/ (+ public/, src/, src/auth/, src/shell/, src/compliance/, src/marketing/, src/research/, src/service_qa/, src/components/) React 前端
 └── scripts/                            產生器、檢查、部署
 ```
 
@@ -105,7 +105,7 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `backend/` | 後端 | 在此資料夾執行 uvicorn 與 pytest |
-| `backend/requirements.txt` | 執行時套件（固定版本） | fastapi、uvicorn、pydantic、python-multipart（上傳）、anthropic、boto3；註解：boto3 只能在 `llm/providers/`、`cloud/`、`scripts/aws_*.py`，anthropic 只能在 LLM 閘道 |
+| `backend/requirements.txt` | 執行時套件（固定版本） | fastapi、uvicorn、pydantic、python-multipart（上傳）、anthropic、boto3、pypdf（流程 C 的 PDF 文字擷取）；註解：boto3 只能在 `llm/providers/`、`cloud/`、`scripts/aws_*.py`，anthropic 只能在 LLM 閘道 |
 | `backend/requirements-dev.txt` | 開發／測試套件 | 加上 pytest、httpx |
 | `backend/pytest.ini` | pytest 設定 | `testpaths = tests`、`pythonpath = .` |
 
@@ -133,7 +133,7 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `backend/app/auth/__init__.py` | package 標記 | |
-| `backend/app/auth/roles.py` | 角色表（正本） | `ROLES`（名稱、部門；含法遵專員、法遵主管）、`ROLE_MODULES`（可用模組；`compliance`）、`MODULE_WORKFLOW`、`MODULE_WORKFLOWS_EXTRA`（`compliance` → `compliance_review`、`reg_change`）、`COMPLIANCE_ROLES`、`COMPLIANCE_SIGN_ROLES`、`ROLE_VIEW`（進模組的視角）、`ROLE_POSTERS`（首頁海報順序）、`PERMS`、`WEALTH_REVIEW_ROLES`、`CREDIT_DECISION_ROLES`；`role_name()`、`modules_for()`、`workflows_for()` |
+| `backend/app/auth/roles.py` | 角色表（正本） | `ROLES`（名稱、部門；含法遵專員、法遵主管）、`ROLE_MODULES`（可用模組；`compliance`）、`MODULE_WORKFLOW`、`MODULE_WORKFLOWS_EXTRA`（`compliance` → `compliance_review`、`reg_change`）、`COMPLIANCE_ROLES`、`COMPLIANCE_SIGN_ROLES`、`MARKETING_ROLES`、`MARKETING_APPROVE_ROLES`、`RESEARCH_ROLES`、`RESEARCH_PUBLISH_ROLES`、`SERVICE_QA_ROLES`（流程 D～F 的行銷企劃、行銷主管、投資研究員、研究主管、客服主管）、`ROLE_VIEW`（進模組的視角）、`ROLE_POSTERS`（首頁海報順序）、`PERMS`、`WEALTH_REVIEW_ROLES`、`CREDIT_DECISION_ROLES`；`role_name()`、`modules_for()`、`workflows_for()` |
 | `backend/app/auth/passwords.py` | 密碼（照法巴 acct.js） | `hashlib.scrypt` 加 16 bytes 鹽，存 `scrypt$<鹽>$<雜湊>`；`DEFAULT_PASSWORD`（預設密碼常數，只在這裡、測試與文件）；密碼規則（至少 8 字、英文＋數字、不能同目前密碼） |
 | `backend/app/auth/tokens.py` | token | HMAC-SHA256，`v1.<payload>.<簽章>`；payload 只有 user_id 與到期；一般 12 小時、記住我 7 天；`AUTH_SECRET` 沒填 → 隨機產生存 `AUTH_SECRET_FILE`（預設 `data/runtime/auth_secret`） |
 | `backend/app/auth/clock.py` | 可替換時鐘 | `set_clock`、`reset_clock`、`now_iso`（台灣時間）；鎖定與過期測試用 |
@@ -151,6 +151,13 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/compliance/` | 法遵檢核 | |
 | `backend/app/compliance/__init__.py` | package 標記 | |
 | `backend/app/compliance/types.py` | 介面約定 | dataclass：`Version`、`Finding`、`Opinion`、`ReviewCase`、`Obligation`、`RegUpdate`、`Notice`（`public()` 給 API）；常數 `SEVERITIES`、`AI_CATEGORIES`、`DOC_TYPES`、`CASE_STATUS`、`CONCLUSIONS`、`DECISIONS`、`COVERAGE`；docstring 列出 store／extract／products／rules／opinion 的函式簽名與串流事件格式 |
+| `backend/app/compliance/text.py` | 文字正規化 | 全半形、空白、換行正規化，並能回推原始文字位置（前端用原始片段標色） |
+| `backend/app/compliance/catalog.py` | 規則表 | R-CP01～R-CP15 的名稱、預設嚴重度、依據；組 RuleResult（`rule_id`、`severity`、`message`、`evidence`、`basis`、`page`、`quote`，另有 `title`、`key`、`scope`〔span／document〕、`offset`） |
+| `backend/app/compliance/rules.py` | 廣告規則檢查器（F-105，純程式，鐵律 20） | `run_ad_rules(pages, doc_type, products, policy, banned_phrases, *, shelf, include_product_facts=False)`（R-CP01～07、11～15；R-CP10 字級 P1 未做）、`run_all_rules()`（含 R-CP08／09，複檢與 v2 用）、`required_warnings_check()`、`normalize()`、`find_quote()`；禁用語主清單讀 `data/wealth/policy.json`，`ad_extra_phrases` 只放廣告額外用語；R-CP15 個資遮罩；不 import 模型（T-HN-077） |
+| `backend/app/compliance/products.py` | 文件分類與商品核對（F-104、F-106） | `classify_document()`（關鍵字判類型、比對貨架商品名稱與代碼）、`check_product_facts()`（R-CP08 風險等級／幣別／配息／保本／費用不一致、R-CP09 不在貨架）、`product_fact_table()`、`find_mentions()` |
+| `backend/app/compliance/opinion.py` | 複檢、建議結論、修訂稿、版本差異（F-108、F-109、F-111） | `recheck_suggestion()`（建議套回重跑全部規則 → ok／fail）、`suggest_conclusion()`／`conclusion_detail()`（判斷表：未處理或採納後仍在的 BLOCK → 不同意；只剩 WARN → 修改後同意；都沒有 → 同意；不採納不算）、`apply_revisions()`、`diff_versions()`（difflib） |
+| `backend/app/compliance/extract.py` | 文字擷取（F-103） | `extract_pdf()`（pypdf 逐頁）、`extract_docx()`（P1，zipfile）、`split_text()`、`sample_pages()`、`extract_file()`（圖片回空，交給看圖）、`file_kind()`、`has_text()`、fixture 讀取 |
+| `backend/app/compliance/store.py` | 記憶體狀態 | `get_store()`、`ComplianceStore`：`cases()`、`case()`、`create_case()`、`add_version()`、`reg_updates()`、`reg()`、`add_reg()`、`obligation_registry()`、`policy`、`departments`、`notices`、`add_notice()`、`next_finding_id()`、`next_notice_id()`、`banned_phrases`、`shelf`、`reset()`；資料夾 `COMPLIANCE_DIR`（預設 `data/compliance`），檔案不存在當空的 |
 
 ### backend/app/agent/
 
@@ -383,6 +390,9 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_credit_compliance.py` | T-HN-045、050～052、056 | R-C01～R-C15 每條觸發與不觸發；竄改疑點數字 → R-C03；禁用語與否定；遮罩；規則不 import 模型 |
 | `backend/tests/test_credit_flow.py` | T-HN-039、048～055、057 | 斷網 mock：流程註冊與切換不影響流程 B；CR-001 R-C08 擋 → 降額度 → 審查員 ≥3 題含 high → RM 回覆 → 送審確認卡；CR-002 R-C04 停下不自改 → 同意質押 → R-C05；CR-003 缺件停；審查員呼叫不帶工具、Agent 不能回覆；送審關卡；API 改段落觸發 R-C03／R-C14；沒有完整身分證字號；審查部決定 |
 | `backend/tests/test_home.py` | T-HN-069、070、F-93 | 每個角色海報 3 張且順序照 `ROLE_POSTERS`；KYC 人數、案件數、待審數跟資料自己算的一致；呼叫期間 LLM 閘道沒被呼叫（spy）；斷網照樣成功；假報告／建議書／帳號讓數字跟著變 |
+| `backend/tests/test_compliance_rules.py` | T-HN-073、077 | R-CP01～09、11～15 每條觸發與不觸發、`quote` 是原始文字、頁碼正確；規則程式不 import 模型 |
+| `backend/tests/test_compliance_engine.py` | T-HN-074、078、079、081（程式部分） | 商品核對（仿 CP-001／002／003）、建議複檢、建議結論判斷表、套回修訂與差異 |
+| `backend/tests/test_compliance_data.py` | T-HN-072（擷取）、075、091 | 範例 PDF 用 pypdf 抽得到關鍵句與頁碼；CP-002 fixture；`required_warnings` 跟 KB-POL-06 警語表一致、沒有複製主禁用語清單；新增 4 題黃金集 recall@5＝100% |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock（子行程用暫存帳號檔、先用管理員登入）：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_auth_login.py` | T-HN-058～061、068 | 從路由表自動列出所有 `/api/*`，沒 token 都 401；5 個示範帳號登入與 `/api/me`；鎖定（可替換時鐘）；token 竄改、過期、別的 secret；登入紀錄 10 筆 |
 | `backend/tests/test_auth_account.py` | T-HN-062～064、067 | 改密碼各種錯誤碼；個人資料；帳號管理（403、改角色、重設密碼、最後一位管理員 409、稽核只增不改）；帳號持久與重置 Demo 不影響帳號 |
@@ -413,9 +423,22 @@ FastAPI  backend/app/main.py ─────────────────
 | `data/demo/fixtures/` | 示範結果 [整批] | `transcript_meeting_wang.json`（王建民面談逐字稿 12 段，`default: true`）、`sentiment_meeting_wang.json`（客戶發言情緒）、`statement_wang.json`（示範對帳單判讀結果，`kind: statement`、`default: true`，match 檔名與圖片 sha256）、`guardrails_demo.json`（4 個案例：禁止用語＋假身分證、拒絕主題、乾淨、注入；T-HN-034 比對 mock 結果）；格式 `{note, kind, match{filenames, sha256}, default, result}`，見 `cloud/fixtures.py` |
 | `data/credit/` | 授信假資料 [整批] | 9 個 JSON（`scripts/generate_credit_data.py`，種子 20261204）：`cases`（CR-001～CR-010）、`borrowers`（B001～B010 補充資料，身分證字號與統編是 FAKE- 格式）、`financials_3y`（2023～2025，2024、2025 營收淨利等於 seed）、`vat_401`、`account_monthly`、`jcic_mock`、`external_mock`、`collateral`、`policy_credit`（門檻、核決層級表、禁用語、AI 聲明） |
 | `data/auth/` | 帳號種子 | |
-| `data/auth/demo_accounts.json` | 5 個示範帳號（F-82，README 14.3.2） | A001 理專、S001 財管主管、RM01 企金 RM、CR01 審查部、CP01 法遵專員、CP02 法遵主管、ADM01 管理員；Email `*@workbench.demo`、頭像色；**不含密碼**（第一次啟動用預設密碼建 `data/runtime/accounts.json`） |
-| `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；41 題：38 題有答案（含商品代號題、11 題授信題）、3 題找不到 |
-| `data/kb/` | 文件知識庫 [整批] | 51 份虛構文件 `KB-類別-編號_名稱.md`（財管：內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ；授信（對象 rm）：內規 CR 8、產業 IND 5、法規摘要 REG-05～07），只有這個資料夾會被索引。格式見第 3 節 |
+| `data/auth/demo_accounts.json` | 5 個示範帳號（F-82，README 14.3.2） | A001 理專、S001 財管主管、RM01 企金 RM、CR01 審查部、CP01 法遵專員、CP02 法遵主管、MK01 行銷企劃、MK02 行銷主管、RS01 投資研究員、RS02 研究主管、SQ01 客服主管、ADM01 管理員；Email `*@workbench.demo`、頭像色；**不含密碼**（第一次啟動用預設密碼建 `data/runtime/accounts.json`） |
+| `data/compliance/` | 流程 C 法遵假資料（F-101，全部虛構） | `cases.json`（CP-001～003 P0＋CP-004 P1）、`reg_feed.json`（RF-01～06；RF-01／02／05 依真實事件改寫附出處）、`obligations.json`（義務登錄表）、`policy_compliance.json`（`ad_extra_phrases` 禁用／需附出處、`required_warnings` 必要警語表〔同 KB-POL-06-03，T-HN-075〕、規則樣式與門檻、`amend_days` 30、`opinion_rules`、各規則依據段落）、`departments.json`；禁用語主清單仍只在 `data/wealth/policy.json` |
+| `data/compliance/cases.json` | 送審案件 | 欄位照 `ReviewCase` |
+| `data/compliance/reg_feed.json` | 法規動態 6 則 | 欄位照 `RegUpdate` |
+| `data/compliance/obligations.json` | 本行義務登錄表 | `ob_id`、`source_law`、`article`、`summary`、`policy_refs`、`owner_dept`、`control` |
+| `data/compliance/policy_compliance.json` | 規則參數 | 見上 |
+| `data/compliance/departments.json` | 單位清單 | 8 個單位 |
+| `data/compliance/samples/` | 範例文件（`scripts/make_compliance_samples.py` 產生，有文字層） | |
+| `data/compliance/samples/基金DM_示範全球投資等級債券基金.pdf` | CP-001（2 頁） | R-CP01、02、03、04、05、08×2；「升息降息都不怕」給 AI 判讀 |
+| `data/compliance/samples/社群貼文_美債ETF.png` | CP-002 | 「虧損的可能性是零」規則抓不到、AI 抓；「示範美國長天期公債 ETF」不在貨架 → R-CP09 |
+| `data/compliance/samples/信用卡新戶活動海報.pdf` | CP-003 | P0 0 BLOCK、0 WARN |
+| `data/compliance/samples/理專話術稿_理財講座.txt` | CP-004（P1） | 講座推薦個別基金 → R-CP14 |
+| `data/compliance/samples/fixtures/` | 圖片擷取結果 | |
+| `data/compliance/samples/fixtures/CP-002.json` | CP-002 擷取文字（mock 看圖用） | `{pages: [...], match: {filenames, sha256}}` |
+| `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；45 題：42 題有答案（含商品代號題、11 題授信題、4 題法遵題）、3 題找不到 |
+| `data/kb/` | 文件知識庫 [整批] | 60 份虛構文件 `KB-類別-編號_名稱.md`（法遵（對象 compliance，F-102）：法規摘要 REG-08～11、示範內規 POL-06～08、裁罰案例 CASE-01～02；財管：內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ；授信（對象 rm）：內規 CR 8、產業 IND 5、法規摘要 REG-05～07），只有這個資料夾會被索引。格式見第 3 節 |
 | `data/seed/` | 種子資料 [整批] | 6 個 JSON 檔（`metadata`、`customers`、`accounts`、`transactions`、`loans`、`financials`），由 `python scripts/generate_data.py`（種子 20261203）產生；可手改，但改產生器後要重跑。欄位見第 3 節 |
 | `data/wealth/` | 財管假資料 [整批] | `advisors`、`clients`（W001～W010，KYC、目標）、`holdings`、`products`（WP-001～024）、`market_monthly`（2011-01～2026-11 指數月報酬）、`policy`（門檻、禁用語、必要揭露）、`scenarios`（壓力情境），由 `python scripts/generate_wealth_data.py` 產生（T-HN-017 比對） |
 
@@ -432,6 +455,9 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/plan-credit-memo.md` | 授信報告 Agent（流程 A）計畫 | 編號對照（F +15、T-HN +11、鐵律 +1）、判斷、分工、**共用規格**（`data/credit/` 欄位、腳本化案件設計值、`backend/app/credit/` 引擎介面、報告段落、工具與 API） |
 | `docs/plan-ui-auth.md` | 介面改版與登入計畫（F-80～F-96） | 判斷（`<audio>` 用 `?access_token=`、錯誤回應格式）、第 0 步介面約定、4 個平行子代理的分工與只能改的檔案、合併順序 |
 | `docs/plan-compliance.md` | 流程 C 法遵檢核計畫（F-100～F-127） | 判斷（研究紀錄缺檔、一個模組兩個流程、簽署角色在後端檢查）、第 0 步介面約定、4 個平行子代理的分工、合併順序 |
+| `docs/plan-marketing.md` | 流程 D 計畫 | 判斷、3 個子代理分工（後端引擎、Agent／API、前端） |
+| `docs/plan-research.md` | 流程 E 計畫 | 判斷、3 個子代理分工（後端引擎、Agent／API／發布、前端） |
+| `docs/plan-service-qa.md` | 流程 F 計畫 | 判斷、2 個子代理分工（後端、前端） |
 | `docs/aws-setup.md` | AWS 設定步驟（F-36，給人看） | 登入、確認 Claude、看服務有沒有被擋、貼憑證、`aws_setup.py`、`aws_check.py`、憑證過期、demo 當天 |
 | `docs/plan-kb-retrieval.md` | 資料檢索計畫 | F-10～F-18 的設計決定（參考 ballast 哪些檔、找不到判斷、引用追蹤、mock 劇本）、步驟、風險 |
 
@@ -448,6 +474,9 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/changes/README變更_20261204_授信報告Agent.md` | 第五份變更：流程 A 授信報告 Agent | 已整合進 README 第 0～8、13 節，改編為 F-50～F-76、T-HN-039～057、鐵律 13～16；實作中 |
 | `docs/changes/README變更_20261204_介面改版與登入.md` | 第六份變更：介面改版（紅白、logo）、登入與帳號、首頁與模組頁 | F-80～F-96、T-HN-058～070、鐵律 17～19；計畫見 `docs/plan-ui-auth.md`；實作中 |
 | `docs/changes/README變更_20261204_法遵檢核Agent.md` | 第七份變更：流程 C 法遵檢核 Agent | F-100～F-127、T-HN-071～091、鐵律 20～22、R-CP01～15；計畫見 `docs/plan-compliance.md`；實作中 |
+| `docs/changes/README變更_20261204_行銷企劃Agent.md` | 第八份變更：流程 D 行銷企劃 Agent | F-130～F-148、T-HN-092～105、鐵律 23～24；計畫見 `docs/plan-marketing.md`；實作中 |
+| `docs/changes/README變更_20261204_投研報告Agent.md` | 第九份變更：流程 E 投研報告 Agent | F-160～F-178、T-HN-106～118、鐵律 25～26；計畫見 `docs/plan-research.md`；實作中 |
+| `docs/changes/README變更_20261204_客服品質Agent.md` | 第十份變更：流程 F 客服品質 Agent | F-190～F-199、T-HN-119～125、鐵律 27；計畫見 `docs/plan-service-qa.md`；實作中 |
 
 ### docs/submission/
 
@@ -468,7 +497,7 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `frontend/` | 前端 | |
-| `frontend/package.json` | npm 設定 | scripts：`dev`（5173）、`build`（`tsc -b && vite build`）、`preview` |
+| `frontend/package.json` | npm 設定 | scripts：`dev`（5173）、`build`（`tsc -b && vite build`）、`preview`；依賴含 `pdfjs-dist`（流程 C 的 PDF 預覽與標色） |
 | `frontend/package-lock.json` | 鎖定版本 | Docker 用 `npm ci` |
 | `frontend/tsconfig.json` | TypeScript 設定 | strict、`noEmit`、`types: ["vite/client"]` |
 | `frontend/vite.config.ts` | Vite 設定 | dev server 把 `/api` 轉到 `127.0.0.1:3300` |
@@ -523,7 +552,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/shell/` | 外框與首頁 | |
 | `frontend/src/shell/AppShell.tsx` | 外框（F-81） | 白色導覽列：`LogoLockup`、首頁／財管建議書／授信報告／知識庫／帳號管理（沒權限的不顯示）、目前頁紅字紅底線、`UserMenu`；頁尾「示範系統・所有客戶、案件、文件皆為虛構」；`fill` 時一個畫面高（工作台） |
 | `frontend/src/shell/HomePage.tsx` | 首頁（F-89、F-92、F-93、F-96） | F-92 預設密碼提醒（`pw_changed_at` 是 null 時，這次登入關掉不再顯示）；F-93 搜尋框（`api.homeSearch()`、常用關鍵字膠囊，點結果到 `#/kb?doc=&hl=`）；`api.home()`：輪播海報（紅色漸層、依時段問候、8 秒換頁、滑鼠停住暫停、箭頭、圓點、鍵盤、觸控；橫條圖，文字型的列只顯示文字）、功能入口（沒權限灰色＋鎖＋「需要〇〇角色」）、最新公告、我的待辦 |
-| `frontend/src/shell/KbPage.tsx` | 知識庫頁（`#/kb`） | 沿用 `KnowledgePanel`，讀 `?doc=&hl=`；從工作台來的有「← 回到…」 |
+| `frontend/src/shell/KbPage.tsx` | 知識庫頁（`#/kb`） | 沿用 `KnowledgePanel`，讀 `?doc=&hl=`；從工作台或流程 C～F 模組頁來的（`from=`）有「← 回到…」 |
 | `frontend/src/shell/Icons.tsx` | 線條圖示 | 自己畫的 SVG（2px 紅線），不加圖示套件 |
 | `frontend/src/shell/nav.ts` | 外框共用 | `MODULE_NEED`、`needRoleText()`、`goLink()`（後端給的連結 → hash） |
 | `frontend/src/shell/shell.css` | 外框與首頁樣式 | class 前綴 `shell-`、`home-` |
@@ -536,7 +565,29 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `frontend/src/compliance/` | 法遵檢核畫面 | |
 | `frontend/src/compliance/types.ts` | 型別（介面約定） | `ReviewCase`、`CpVersion`、`CpFinding`、`CpOpinion`、`RegUpdate`、`Obligation`、`Notice`、`VersionDiff`、`ComplianceEvent`（串流事件） |
-| `frontend/src/compliance/CompliancePage.tsx` | 法遵檢核頁 | props：`params`（`tab`、`case`、`reg`）、`view`（advisor 法遵專員／supervisor 法遵主管／admin）；待實作 |
+| `frontend/src/compliance/CompliancePage.tsx` | 法遵檢核頁（F-117～F-119） | props：`params`（`tab`、`case`、`reg`、`demo`）、`view`（advisor 法遵專員／supervisor 法遵主管／admin）；副標列分頁「文件審查｜法規異動」、LLM、重置 Demo；分頁與選中項目用 `location.replace` 寫回網址 |
+| `frontend/src/compliance/ReviewTab.tsx` | 文件審查（15.2.1） | 左：案件清單＋送審表單；中：「AI 初審」「產生修訂稿」「送主管核決」（主管在待核決時是「核決」）、版本切換與比較、文件預覽；右：摘要條（依目前版本算 B／W）、分頁發現事項／必要警語／商品核對／意見書／AI 步驟（`StepsPanel`）、未驗證的 AI 意見收合區；7 步進度清單 |
+| `frontend/src/compliance/FindingCard.tsx` | 發現事項卡片 | 嚴重度膠囊、來源標籤、原文＋頁碼、一句說明、建議改法＋複檢結果；採納／自己改／不採納（理由必填）／看依據（`CitationDrawer`）／復原 |
+| `frontend/src/compliance/RegTab.tsx` | 法規異動（15.2.2） | 左：法規動態＋新增；中：原文依涵蓋狀態標色；右：涵蓋統計、6 步進度、義務卡片（紅刪綠增、改狀態／負責單位／修訂文字）、受影響商品、通報單 |
+| `frontend/src/compliance/DocView.tsx` | 文件檢視 | `PdfView`（pdfjs-dist legacy build 動態載入、worker 本地打包；原檔用 `authFetch` 抓成 Blob）、`TextPages`（逐頁文字標色）、`DocView` 自動選擇並可切換 PDF／原圖／文字 |
+| `frontend/src/compliance/highlight.tsx` | 原文片段標色 | 比對忽略空白、全半形（NFKC），PDF 文字層的康熙部首字也對得上 |
+| `frontend/src/compliance/parts.tsx` | 共用小元件 | 中文標籤、進度清單、差異檢視、`AskDrawer`（問 AI 抽屜，沿用 `ChatPanel`） |
+| `frontend/src/compliance/cpApi.ts` | 資料層 | 真後端（`api.cp*`、NDJSON 用 `authFetch` 讀，保留 HTTP 狀態分辨 403）與 `?demo=1` 假資料共用介面 |
+| `frontend/src/compliance/mock.ts` | 假資料（`?demo=1` 才用） | CP-001～003、RF-01～06（RF-01、RF-02 完整劇本） |
+| `frontend/src/compliance/compliance.css` | 樣式 | class 前綴 `cp-`；pdf.js 文字層必要樣式 |
+
+### frontend/src/marketing/、frontend/src/research/、frontend/src/service_qa/
+
+這些資料夾做什麼：流程 D 行銷企劃（`#/marketing`）、E 投研報告（`#/research`）、F 客服品質（`#/service-qa`）的模組頁（README 第 16～18 節）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `frontend/src/marketing/` | 行銷企劃頁 | |
+| `frontend/src/marketing/MarketingPage.tsx` | 行銷企劃頁 | props：`params`、`view`（advisor／supervisor／admin）；待實作 |
+| `frontend/src/research/` | 投研報告頁 | |
+| `frontend/src/research/ResearchPage.tsx` | 投研報告頁 | 同上；待實作 |
+| `frontend/src/service_qa/` | 客服品質頁 | |
+| `frontend/src/service_qa/ServiceQaPage.tsx` | 客服品質頁 | 同上；待實作 |
 
 ### frontend/src/components/
 
@@ -573,6 +624,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `scripts/` | 腳本 | |
 | `scripts/generate_data.py` | 產生假資料（F-04） | `build(seed)`、`write(data, out)`；參數 `--seed`、`--out`；期間 2026-06-01～2026-11-30；個人 20、企業 10 |
 | `scripts/make_demo_docs.py` | 產生 demo 文件（F-31，README 12.5） | Pillow＋系統中文字型畫 `data/demo/statement_wang.png`（王建民的部位、第 2 筆市值模糊、浮水印「模擬資料」）；把圖片 sha256 寫回 `statement_wang.json`；Pillow 在 `backend/requirements-dev.txt` |
+| `scripts/make_compliance_samples.py` | 產生流程 C 範例文件（F-101） | fpdf2＋系統中文字型（嵌入子集）產生有文字層的 PDF、Pillow 畫 PNG；寫 CP-002 fixture 的 sha256；fpdf2 在 `backend/requirements-dev.txt`；重跑結果相同 |
 | `scripts/generate_wealth_data.py` | 產生財管假資料（F-20） | 參數 `--seed`、`--out`；輸出 `data/wealth/` 7 個 JSON（模擬月報酬，非真實市場） |
 | `scripts/generate_credit_data.py` | 產生授信假資料（F-51） | 參數 `--seed`、`--out`；輸出 `data/credit/` 9 個 JSON；跑兩次結果相同；帳戶月資料 2026-06～11 從 `data/seed/transactions.json` 算 |
 | `scripts/aws_setup.py` | 建 AWS 資源（F-36） | `ensure_bucket()`（沿用 `S3_BUCKET` 或同前綴，沒有才建 `banking-agent-hackathon-<帳號後 6 碼>-<隨機 4 碼>`，BucketOwnerEnforced）、`secure_bucket()`（封鎖公開存取四項、SSE-S3、生命週期 1 天）、`ensure_guardrail()`（依 `guardrail_policy` 建或更新、等 READY、發布版本）；印出要填的 `.env` 欄位；不印憑證 |
