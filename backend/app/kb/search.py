@@ -115,3 +115,51 @@ def set_kb(kb: KnowledgeBase | None) -> None:
 
 def search(query: str, category: str | None = None, audience: str | None = None) -> SearchResult:
     return get_kb().search(query, category, audience)
+
+
+# ---- 執行時加入／移除文件（F-172：發布的研究月報進知識庫；不寫回 data/kb/，重置 Demo 時移除） ----
+_runtime_docs: dict[str, KBDocument] = {}
+_runtime_base: KnowledgeBase | None = None     # 加第一份執行時文件之前的知識庫（可能是測試換上的 set_kb）
+_runtime_prev_override: KnowledgeBase | None = None
+
+
+def add_runtime_document(doc: KBDocument) -> KnowledgeBase:
+    """把一份文件加進目前的知識庫（同 doc_id 會取代）。回傳新的知識庫；之後 get_kb()／search_bank_docs 都搜得到。"""
+    global _runtime_base, _runtime_prev_override
+    if not _runtime_docs:
+        _runtime_prev_override = _override
+        _runtime_base = get_kb()
+    _runtime_docs[doc.doc_id] = doc
+    return _rebuild_runtime()
+
+
+def remove_runtime_document(doc_id: str) -> bool:
+    """移除執行時加入的文件；沒有這份回 False。全部移除後回到加入前的知識庫（git 裡的 data/kb 不受影響）。"""
+    global _runtime_base, _runtime_prev_override
+    if doc_id not in _runtime_docs:
+        return False
+    del _runtime_docs[doc_id]
+    if _runtime_docs:
+        _rebuild_runtime()
+    else:
+        set_kb(_runtime_prev_override)
+        _runtime_base, _runtime_prev_override = None, None
+    return True
+
+
+def clear_runtime_documents() -> None:
+    """重置 Demo 用：移除所有執行時加入的文件。"""
+    for doc_id in list(_runtime_docs):
+        remove_runtime_document(doc_id)
+
+
+def runtime_document_ids() -> list[str]:
+    return sorted(_runtime_docs)
+
+
+def _rebuild_runtime() -> KnowledgeBase:
+    base = _runtime_base or _default_kb()
+    docs = [d for d in base.documents if d.doc_id not in _runtime_docs] + list(_runtime_docs.values())
+    kb = KnowledgeBase(sorted(docs, key=lambda d: d.doc_id))
+    set_kb(kb)
+    return kb
