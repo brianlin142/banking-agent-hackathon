@@ -80,7 +80,7 @@ FastAPI  backend/app/main.py ─────────────────
 ├── data/kb/ + data/kb_golden.jsonl     虛構財管文件 35 份＋檢索黃金集 30 題
 ├── data/demo/ (+ fixtures/)           示範對帳單圖片；AWS 服務與看圖的示範結果（逐字稿、Guardrails、情緒、對帳單），mock 與 aws 失敗備援用
 ├── docs/ (+ changes/, submission/)     計畫、初始化指令、變更文件、交件範本
-├── frontend/ (+ public/, src/, src/auth/, src/shell/, src/compliance/, src/marketing/, src/research/, src/service_qa/, src/components/) React 前端
+├── frontend/ (+ public/, src/, src/auth/, src/shell/, src/compliance/, src/marketing/, src/research/, src/service_qa/, src/partner/, src/components/) React 前端
 └── scripts/                            產生器、檢查、部署
 ```
 
@@ -685,7 +685,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/shell/HomePage.tsx` | 首頁（F-89、F-92、F-93、F-96） | F-92 預設密碼提醒（`pw_changed_at` 是 null 時，這次登入關掉不再顯示）；F-93 搜尋框（`api.homeSearch()`、常用關鍵字膠囊，點結果到 `#/kb?doc=&hl=`）；`api.home()`：輪播海報（紅色漸層、依時段問候、8 秒換頁、滑鼠停住暫停、箭頭、圓點、鍵盤、觸控；橫條圖，文字型的列只顯示文字）、功能入口（沒權限灰色＋鎖＋「需要〇〇角色」）、最新公告、我的待辦 |
 | `frontend/src/shell/KbPage.tsx` | 知識庫頁（`#/kb`） | 沿用 `KnowledgePanel`，讀 `?doc=&hl=`；從工作台或流程 C～F 模組頁來的（`from=`）有「← 回到…」 |
 | `frontend/src/shell/EntryPage.tsx` | 入口頁（F-210，`#/`） | 未登入打開網站先到這裡：「我是客戶」→ `#/customer`、「行員登入」→ `#/login`；已登入的行員打開 `#/` 直接到 `#/home` |
-| `frontend/src/shell/CustomerRoute.tsx` | 客戶端路由（`#/customer`，不用登入、不在行員外框裡） | 顯示 `partner/` 的客戶端 |
+| `frontend/src/shell/CustomerRoute.tsx` | 客戶端路由（`#/customer`，不用登入、不在行員外框裡） | 顯示 `partner/CustomerApp` |
 | `frontend/src/shell/Icons.tsx` | 線條圖示 | 自己畫的 SVG（2px 紅線），不加圖示套件 |
 | `frontend/src/shell/nav.ts` | 外框共用 | `MODULE_NEED`、`needRoleText()`、`goLink()`（後端給的連結 → hash） |
 | `frontend/src/shell/shell.css` | 外框與首頁樣式 | class 前綴 `shell-`、`home-` |
@@ -752,6 +752,25 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/service_qa/mock.ts` | 假資料（`?demo=1`） | 6 通虛構通話（號碼已遮罩），平均 82 分 |
 | `frontend/src/service_qa/util.ts` | 小工具 | 時間格式、前端再遮罩一次、判斷 demo |
 | `frontend/src/service_qa/service_qa.css` | 樣式 | class 前綴 `sq-` |
+
+### frontend/src/partner/
+
+這個資料夾做什麼：客戶端前端（組員的 AI 金融夥伴，來源 `jousinliAaron1224/sme-loan-agent` commit `7b59d45`，照抄後只改路徑與樣式範圍；README 第 19 節、鐵律 28）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `frontend/src/partner/` | 客戶端 | |
+| `frontend/src/partner/CustomerApp.tsx` | 對外元件 | 包 `.partner-root`、引入 `partner.css`；`#/customer` 整頁顯示；檔頭列出整合時的改動 |
+| `frontend/src/partner/api.ts` | API | 一般 `fetch`（不帶行員 token）打 `/api/partner/*`；需要確認的動作 409 帶 `{confirm}`；憑證圖檔 `SOURCE_IMG_BASE`＝`/api/partner/source-images/` |
+| `frontend/src/partner/types.ts` | 型別 | 照抄 |
+| `frontend/src/partner/ui.tsx` | 共用小元件 | 照抄 |
+| `frontend/src/partner/pages/` | 頁面 | |
+| `frontend/src/partner/pages/Customer.tsx` | 客戶頁 | 照抄；頁首加「行員登入」「回入口」 |
+| `frontend/src/partner/components/` | 元件 | |
+| `frontend/src/partner/components/Evidence.tsx` | 憑證檢視器 | 照抄 |
+| `frontend/src/partner/components/Panels.tsx` | 工作面板 | 照抄 |
+| `frontend/src/partner/components/Progress.tsx` | 進度軸 | 照抄 |
+| `frontend/src/partner/partner.css` | 樣式 | 全部限縮在 `.partner-root`；`@keyframes` 加 `pt-` 前綴；擋住行員端同名 class 滲入 |
 
 ### frontend/src/components/
 
