@@ -1,6 +1,8 @@
-import type { CustomerDetail, CustomerSummary, Health, Workflow } from "../types";
+import type { ReactNode } from "react";
+import type { CustomerDetail, CustomerSummary, Health } from "../types";
 
-// 上方列：示範客戶切換、帳戶餘額、目前用哪個模型、重置（F-08）
+// 模組頁的副標列（F-90）：模組名／視角、示範客戶切換與帳戶餘額（流程 R）、目前用哪個模型、重置（F-08）、
+// 管理員的「檢視身分」。流程與身分下拉已拿掉：流程交給導覽列，身分交給登入（README 14.6）。
 
 interface Props {
   customers: CustomerSummary[];
@@ -10,40 +12,21 @@ interface Props {
   busy: boolean;
   onSwitch: (id: string) => void;
   onReset: () => void;
-  workflows: Workflow[];
   workflowId: string;
-  onWorkflow: (id: string) => void;
+  /** 副標列左邊的標題（例如「財管建議書 ／ 理專工作台」） */
+  title?: ReactNode;
   role?: "advisor" | "supervisor";
+  /** 有給（管理員）才顯示「檢視身分」下拉 */
   onRole?: (role: "advisor" | "supervisor") => void;
 }
 
-export function CustomerBar({ customers, customerId, detail, health, busy, onSwitch, onReset, workflows, workflowId, onWorkflow, role = "advisor", onRole }: Props) {
+export function CustomerBar({ customers, customerId, detail, health, busy, onSwitch, onReset, workflowId, title, role = "advisor", onRole }: Props) {
   const wealth = workflowId === "wealth_proposal";
   const credit = workflowId === "credit_memo";
   return (
-    <header className="topbar">
-      <div className="brand">
-        <img className="brand-logo" src="/logo.svg" alt="" />{wealth || credit ? "金融 AI 工作台" : "AI 銀行代理"} <span className="muted">Demo・資料皆為虛構</span>
-      </div>
-      <label className="picker">
-        流程
-        <select value={workflowId} disabled={busy} onChange={(e) => onWorkflow(e.target.value)}>
-          {workflows.map((w) => (
-            <option key={w.workflow_id} value={w.workflow_id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {wealth || credit ? (
-        <label className="picker">
-          身分
-          <select value={role} disabled={busy} onChange={(e) => onRole?.(e.target.value as "advisor" | "supervisor")}>
-            <option value="advisor">{credit ? "RM：陳經理（虛構）" : "理專：周理專（虛構）"}</option>
-            <option value="supervisor">{credit ? "審查部：林襄理（虛構）" : "主管：林主管（虛構）"}</option>
-          </select>
-        </label>
-      ) : (
+    <header className="topbar shell-subbar">
+      {title && <div className="shell-subbar-title">{title}</div>}
+      {!(wealth || credit) && (
       <>
       <label className="picker">
         示範客戶
@@ -80,6 +63,15 @@ export function CustomerBar({ customers, customerId, detail, health, busy, onSwi
       <button className="btn-reset" disabled={busy} onClick={onReset}>
         重置 Demo
       </button>
+      {(wealth || credit) && onRole && (
+        <label className="picker shell-view-picker">
+          檢視身分
+          <select value={role} disabled={busy} onChange={(e) => onRole(e.target.value as "advisor" | "supervisor")}>
+            <option value="advisor">{credit ? "RM：陳經理（虛構）" : "理專：周理專（虛構）"}</option>
+            <option value="supervisor">{credit ? "審查部：林襄理（虛構）" : "主管：林主管（虛構）"}</option>
+          </select>
+        </label>
+      )}
     </header>
   );
 }
