@@ -1,4 +1,4 @@
-"""替身：行銷資料 store（固定種子產生 200 位虛構客戶；W001～W010 沿用 data/wealth 的 ID）。"""
+"""替身：行銷資料 store（固定種子產生 600 位虛構客戶；W001～W010 沿用 data/wealth 的 ID）。"""
 from __future__ import annotations
 
 import copy
@@ -31,7 +31,7 @@ CAMPAIGNS = [
 def _customers() -> list[dict]:
     rnd = random.Random(20261204)
     out = []
-    for i in range(200):
+    for i in range(600):
         cid = f"W{i + 1:03d}" if i < 10 else f"M{i - 9:04d}"
         age = rnd.randint(28, 78)
         months = rnd.choice(["2027-01", "2027-02", "2027-03", "2027-05", None])

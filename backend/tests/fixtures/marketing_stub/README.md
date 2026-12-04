@@ -13,4 +13,4 @@
 - `estimate.estimate_campaign(store, screen, channels, product_id, budget=None)` → 預估（數字＋算法）
 - `opportunities.suggest_opportunities(store)` → 商機卡清單
 
-資料是程式裡用固定種子產生的 200 位虛構客戶（W001～W010 沿用 `data/wealth/` 的 ID），不是 `data/marketing/`。
+資料是程式裡用固定種子產生的 600 位虛構客戶（W001～W010 沿用 `data/wealth/` 的 ID），不是 `data/marketing/`。
