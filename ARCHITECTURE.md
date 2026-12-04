@@ -160,6 +160,37 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/compliance/extract.py` | 文字擷取（F-103） | `extract_pdf()`（pypdf 逐頁）、`extract_docx()`（P1，zipfile）、`split_text()`、`sample_pages()`、`extract_file()`（圖片回空，交給看圖）、`file_kind()`、`has_text()`、fixture 讀取 |
 | `backend/app/compliance/store.py` | 記憶體狀態 | `get_store()`、`ComplianceStore`：`cases()`、`case()`、`create_case()`、`add_version()`、`reg_updates()`、`reg()`、`add_reg()`、`obligation_registry()`、`policy`、`departments`、`notices`、`add_notice()`、`next_finding_id()`、`next_notice_id()`、`banned_phrases`、`shelf`、`reset()`；資料夾 `COMPLIANCE_DIR`（預設 `data/compliance`），檔案不存在當空的 |
 
+### backend/app/marketing/
+
+這個資料夾做什麼：流程 D 行銷企劃的資料狀態與純程式計算（README 第 16 節；名單與合規篩選由程式做，鐵律 23）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/marketing/` | 行銷企劃 | |
+| `backend/app/marketing/__init__.py` | package 標記 | |
+| `backend/app/marketing/types.py` | 介面 | `Condition`、`Segment`、`FunnelStep`、`Lead`、`Excluded`、`Funnel`、`Estimate`、`Copy`、`PlanSection`、`Campaign`、`Opportunity`、`LeadTask`（`public()`）；代碼表 `CAMPAIGN_STATUS`、`CHANNELS`、`COMPLIANCE_STATUS`、`TASK_STATUS`、`OPS` |
+| `backend/app/marketing/store.py` | 記憶體狀態 | `get_store()`、`reset()`、`MarketingStore`：客戶、活動、`create_campaign()`、`set_segment()`（重算人數、漏斗、預估）、`add_back()`、`put_copy()`、`put_section()`、`dispatch_blockers()`、`dispatch()`、`tasks()`、`mark_task()`（拒絕行銷回寫 opt_out）、`customer_tags()`；`MarketingError(code)` |
+| `backend/app/marketing/segment.py` | 客群條件（F-133） | `build_segment()`、`validate_conditions()`、`describe()` |
+| `backend/app/marketing/opportunities.py` | 商機（F-132） | `suggest_opportunities()`：從客戶資料找定存到期、現金偏高、新上架商品等 |
+| `backend/app/marketing/screening.py` | 合規篩選漏斗（F-134，R-MK01～09） | `screen_audience()` → `Funnel`（每層剔除幾人、哪一條）；`check_add_back()`（R-MK01～03 不能手動覆蓋） |
+| `backend/app/marketing/estimate.py` | 預估（F-135） | `estimate_campaign()`：回應率、轉換率、新增資產、成本、手續費、投報，每個數字附算法說明；樣本少標記 |
+| `backend/app/marketing/copy_rules.py` | 文案預檢 | `check_copy()`：R-MK10、R-MK11、簡訊長度（`SMS_LENGTH`）；C 的 `run_ad_rules` 另外呼叫 |
+
+### backend/app/research/
+
+這個資料夾做什麼：流程 E 投研報告的資料狀態與純程式計算（README 第 17 節；事實、計算、觀點分開，鐵律 25）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/research/` | 投研報告 | |
+| `backend/app/research/__init__.py` | package 標記 | |
+| `backend/app/research/types.py` | 介面 | `Fact`、`Move`、`ChartSpec`、`ViewItem`、`HouseView`、`Section`（事實區／觀點區）、`ReviewQuestion`、`ComplianceLink`、`Report`（`public()`）；`REPORT_STATUS`、`VIEWS`、`ASSET_CLASSES` |
+| `backend/app/research/store.py` | 記憶體狀態 | `get_store()`、`reset()`、`ResearchStore`：`reports()`、`report()`、`create_report()`（依範本建段落、封面與附錄由程式寫）、新聞、總經、上月觀點；`appendix_text()`、`disclaimer_texts()` |
+| `backend/app/research/snapshot.py` | 市場快照（F-162） | `get_market_snapshot()`（14 列，報酬、波動、回撤、排名，每列附 fact_id）、`snapshot_facts()`、`risk_scenarios()`（沿用 B 的壓力測試） |
+| `backend/app/research/moves.py` | 顯著變動（F-163） | `detect_moves()`：z＝(本月－過去 60 個月平均)÷母體標準差，門檻 2σ；`zscore_moves()`、`combo_signals()` |
+| `backend/app/research/charts.py` | 圖表規格（F-165） | `make_chart(preset)`：returns、returns_1m、cumulative、zscore；只產規格，前端用 SVG 畫 |
+| `backend/app/research/rules.py` | 研究規則（F-168，R-RS） | `check_research(report, edition)`（格式同 B 的合規結果）、`validate_house_view()`、`known_ids()`、`extract_citations()`；不 import 模型 |
+
 ### backend/app/agent/
 
 這個資料夾做什麼：Agent 迴圈、系統提示詞、對話 session。
@@ -415,6 +446,10 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_compliance_engine.py` | T-HN-074、078、079、081（程式部分） | 商品核對（仿 CP-001／002／003）、建議複檢、建議結論判斷表、套回修訂與差異 |
 | `backend/tests/test_compliance_data.py` | T-HN-072（擷取）、075、091 | 範例 PDF 用 pypdf 抽得到關鍵句與頁碼；CP-002 fixture；`required_warnings` 跟 KB-POL-06 警語表一致、沒有複製主禁用語清單；新增 4 題黃金集 recall@5＝100% |
 | `backend/tests/test_compliance_flow.py` | T-HN-071、076、080、082～090 | 流程註冊與權限、AI 發現驗證、主管簽署（專員 403）、義務與涵蓋驗證、通報單待辦、注入防護、個資遮罩、CP-001／002／003、RF-01／02 端到端（斷網） |
+| `backend/tests/test_marketing_data.py` | T-HN-093 | 行銷假資料格式、虛構標示 |
+| `backend/tests/test_marketing_engine.py` | T-HN-094～098 | 客群、漏斗、預估、文案預檢；引擎不 import 模型 |
+| `backend/tests/test_research_data.py` | T-HN-107 | 投研假資料 |
+| `backend/tests/test_research_engine.py` | T-HN-108～112、117 | 快照、顯著變動、圖表、規則、觀點驗證；不 import 模型 |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock（子行程用暫存帳號檔、先用管理員登入）：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_auth_login.py` | T-HN-058～061、068 | 從路由表自動列出所有 `/api/*`，沒 token 都 401；5 個示範帳號登入與 `/api/me`；鎖定（可替換時鐘）；token 竄改、過期、別的 secret；登入紀錄 10 筆 |
 | `backend/tests/test_auth_account.py` | T-HN-062～064、067 | 改密碼各種錯誤碼；個人資料；帳號管理（403、改角色、重設密碼、最後一位管理員 409、稽核只增不改）；帳號持久與重置 Demo 不影響帳號 |
@@ -459,6 +494,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `data/compliance/samples/理專話術稿_理財講座.txt` | CP-004（P1） | 講座推薦個別基金 → R-CP14 |
 | `data/compliance/samples/fixtures/` | 圖片擷取結果 | |
 | `data/compliance/samples/fixtures/CP-002.json` | CP-002 擷取文字（mock 看圖用） | `{pages: [...], match: {filenames, sha256}}` |
+| `data/marketing/` | 流程 D 行銷假資料 [整批]（F-131，`scripts/generate_marketing_data.py`，種子 20261204，全部虛構） | customers、segments、advisors、campaign_history、channels、policy_marketing（門檻、上限、新上架日）、campaigns |
+| `data/research/` | 流程 E 投研假資料 [整批]（F-161，`scripts/generate_research_data.py`，全部虛構） | news、macro、house_view_prev（上月觀點）、templates（月報段落範本）、reports、policy_research（規則參數、聲明） |
 | `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；45 題：42 題有答案（含商品代號題、11 題授信題、4 題法遵題）、3 題找不到 |
 | `data/kb/` | 文件知識庫 [整批] | 60 份虛構文件 `KB-類別-編號_名稱.md`（法遵（對象 compliance，F-102）：法規摘要 REG-08～11、示範內規 POL-06～08、裁罰案例 CASE-01～02；財管：內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ；授信（對象 rm）：內規 CR 8、產業 IND 5、法規摘要 REG-05～07），只有這個資料夾會被索引。格式見第 3 節 |
 | `data/seed/` | 種子資料 [整批] | 6 個 JSON 檔（`metadata`、`customers`、`accounts`、`transactions`、`loans`、`financials`），由 `python scripts/generate_data.py`（種子 20261203）產生；可手改，但改產生器後要重跑。欄位見第 3 節 |
@@ -658,6 +695,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `scripts/generate_data.py` | 產生假資料（F-04） | `build(seed)`、`write(data, out)`；參數 `--seed`、`--out`；期間 2026-06-01～2026-11-30；個人 20、企業 10 |
 | `scripts/make_demo_docs.py` | 產生 demo 文件（F-31，README 12.5） | Pillow＋系統中文字型畫 `data/demo/statement_wang.png`（王建民的部位、第 2 筆市值模糊、浮水印「模擬資料」）；把圖片 sha256 寫回 `statement_wang.json`；Pillow 在 `backend/requirements-dev.txt` |
 | `scripts/make_compliance_samples.py` | 產生流程 C 範例文件（F-101） | fpdf2＋系統中文字型（嵌入子集）產生有文字層的 PDF、Pillow 畫 PNG；寫 CP-002 fixture 的 sha256；fpdf2 在 `backend/requirements-dev.txt`；重跑結果相同 |
+| `scripts/generate_marketing_data.py` | 產生流程 D 假資料 | 種子 20261204；W001～W010 從 `data/wealth` 換算 |
+| `scripts/generate_research_data.py` | 產生流程 E 假資料 | 新聞、總經、上月觀點、範本 |
 | `scripts/generate_wealth_data.py` | 產生財管假資料（F-20） | 參數 `--seed`、`--out`；輸出 `data/wealth/` 7 個 JSON（模擬月報酬，非真實市場） |
 | `scripts/generate_credit_data.py` | 產生授信假資料（F-51） | 參數 `--seed`、`--out`；輸出 `data/credit/` 9 個 JSON；跑兩次結果相同；帳戶月資料 2026-06～11 從 `data/seed/transactions.json` 算 |
 | `scripts/aws_setup.py` | 建 AWS 資源（F-36） | `ensure_bucket()`（沿用 `S3_BUCKET` 或同前綴，沒有才建 `banking-agent-hackathon-<帳號後 6 碼>-<隨機 4 碼>`，BucketOwnerEnforced）、`secure_bucket()`（封鎖公開存取四項、SSE-S3、生命週期 1 天）、`ensure_guardrail()`（依 `guardrail_policy` 建或更新、等 READY、發布版本）；印出要填的 `.env` 欄位；不印憑證 |

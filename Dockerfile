@@ -19,6 +19,8 @@ COPY data/wealth data/wealth
 COPY data/demo data/demo
 COPY data/credit data/credit
 COPY data/compliance data/compliance
+COPY data/marketing data/marketing
+COPY data/research data/research
 COPY data/auth data/auth
 # 帳號檔、帳號稽核、自動產生的 token 密鑰寫在 data/runtime/（不進 git；容器以 root 執行，可寫）
 RUN mkdir -p data/runtime
