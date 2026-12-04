@@ -587,7 +587,17 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/research/` | 投研報告頁 | |
 | `frontend/src/research/ResearchPage.tsx` | 投研報告頁 | 同上；待實作 |
 | `frontend/src/service_qa/` | 客服品質頁 | |
-| `frontend/src/service_qa/ServiceQaPage.tsx` | 客服品質頁 | 同上；待實作 |
+| `frontend/src/service_qa/ServiceQaPage.tsx` | 客服品質頁（F-197） | 三欄：通話清單｜逐字稿｜評分；`?call=QA-03` 直接打開、`?demo=1` 用假資料；advisor 視角唯讀；送輔導確認卡（`ConfirmCard`） |
+| `frontend/src/service_qa/CallList.tsx` | 左欄 | 「批次品檢」、摘要（平均分、需回電、通過率、常見問題）、需回電清單、通話列表（分數、風險燈、輔導／轉法遵標籤） |
+| `frontend/src/service_qa/CallTranscript.tsx` | 中欄 | 客戶情緒曲線（SVG，點了跳到那句）、逐字稿（違規紅底、AI 發現橘底、規則代號、負面發言紅線） |
+| `frontend/src/service_qa/ScorePanel.tsx` | 右欄 | 分數＋風險、評分表（✓／✗、時間、得分／權重、重大缺失）、客訴風險卡、AI 判讀（不計分）與未驗證發現 |
+| `frontend/src/service_qa/CoachingCard.tsx` | 輔導卡 | 問題、原句＋時間、建議說法、範例句；修改（PATCH）、送輔導（確認卡）、有 R-QA05 才有「轉法遵」 |
+| `frontend/src/service_qa/AskAiDrawer.tsx` | 問 AI 抽屜 | 沿用 `ChatPanel`，訊息前加目前通話 |
+| `frontend/src/service_qa/serviceQaApi.ts` | API | `/api/service-qa/calls`、`/calls/{id}`、`/batch/run`（NDJSON）、`/calls/{id}/coaching`（PATCH）、`/coaching/send`（NDJSON）、`/escalate`；確認卡與問 AI 沿用 `/api/actions`、`/api/chat` |
+| `frontend/src/service_qa/types.ts` | 型別 | `QaCallSummary`、`QaBatchSummary`、`QaCallDetail`、串流事件 `qa_progress`、`call_scored`、`coaching_sent` |
+| `frontend/src/service_qa/mock.ts` | 假資料（`?demo=1`） | 6 通虛構通話（號碼已遮罩），平均 82 分 |
+| `frontend/src/service_qa/util.ts` | 小工具 | 時間格式、前端再遮罩一次、判斷 demo |
+| `frontend/src/service_qa/service_qa.css` | 樣式 | class 前綴 `sq-` |
 
 ### frontend/src/components/
 
