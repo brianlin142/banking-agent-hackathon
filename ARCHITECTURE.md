@@ -392,6 +392,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_home.py` | T-HN-069、070、F-93 | 每個角色海報 3 張且順序照 `ROLE_POSTERS`；KYC 人數、案件數、待審數跟資料自己算的一致；呼叫期間 LLM 閘道沒被呼叫（spy）；斷網照樣成功；假報告／建議書／帳號讓數字跟著變 |
 | `backend/tests/test_compliance_rules.py` | T-HN-073、077 | R-CP01～09、11～15 每條觸發與不觸發、`quote` 是原始文字、頁碼正確；規則程式不 import 模型 |
 | `backend/tests/test_compliance_engine.py` | T-HN-074、078、079、081（程式部分） | 商品核對（仿 CP-001／002／003）、建議複檢、建議結論判斷表、套回修訂與差異 |
+| `backend/tests/test_compliance_data.py` | T-HN-072（擷取）、075、091 | 範例 PDF 用 pypdf 抽得到關鍵句與頁碼；CP-002 fixture；`required_warnings` 跟 KB-POL-06 警語表一致、沒有複製主禁用語清單；新增 4 題黃金集 recall@5＝100% |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock（子行程用暫存帳號檔、先用管理員登入）：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_auth_login.py` | T-HN-058～061、068 | 從路由表自動列出所有 `/api/*`，沒 token 都 401；5 個示範帳號登入與 `/api/me`；鎖定（可替換時鐘）；token 竄改、過期、別的 secret；登入紀錄 10 筆 |
 | `backend/tests/test_auth_account.py` | T-HN-062～064、067 | 改密碼各種錯誤碼；個人資料；帳號管理（403、改角色、重設密碼、最後一位管理員 409、稽核只增不改）；帳號持久與重置 Demo 不影響帳號 |
@@ -423,8 +424,21 @@ FastAPI  backend/app/main.py ─────────────────
 | `data/credit/` | 授信假資料 [整批] | 9 個 JSON（`scripts/generate_credit_data.py`，種子 20261204）：`cases`（CR-001～CR-010）、`borrowers`（B001～B010 補充資料，身分證字號與統編是 FAKE- 格式）、`financials_3y`（2023～2025，2024、2025 營收淨利等於 seed）、`vat_401`、`account_monthly`、`jcic_mock`、`external_mock`、`collateral`、`policy_credit`（門檻、核決層級表、禁用語、AI 聲明） |
 | `data/auth/` | 帳號種子 | |
 | `data/auth/demo_accounts.json` | 5 個示範帳號（F-82，README 14.3.2） | A001 理專、S001 財管主管、RM01 企金 RM、CR01 審查部、CP01 法遵專員、CP02 法遵主管、MK01 行銷企劃、MK02 行銷主管、RS01 投資研究員、RS02 研究主管、SQ01 客服主管、ADM01 管理員；Email `*@workbench.demo`、頭像色；**不含密碼**（第一次啟動用預設密碼建 `data/runtime/accounts.json`） |
-| `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；41 題：38 題有答案（含商品代號題、11 題授信題）、3 題找不到 |
-| `data/kb/` | 文件知識庫 [整批] | 51 份虛構文件 `KB-類別-編號_名稱.md`（財管：內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ；授信（對象 rm）：內規 CR 8、產業 IND 5、法規摘要 REG-05～07），只有這個資料夾會被索引。格式見第 3 節 |
+| `data/compliance/` | 流程 C 法遵假資料（F-101，全部虛構） | `cases.json`（CP-001～003 P0＋CP-004 P1）、`reg_feed.json`（RF-01～06；RF-01／02／05 依真實事件改寫附出處）、`obligations.json`（義務登錄表）、`policy_compliance.json`（`ad_extra_phrases` 禁用／需附出處、`required_warnings` 必要警語表〔同 KB-POL-06-03，T-HN-075〕、規則樣式與門檻、`amend_days` 30、`opinion_rules`、各規則依據段落）、`departments.json`；禁用語主清單仍只在 `data/wealth/policy.json` |
+| `data/compliance/cases.json` | 送審案件 | 欄位照 `ReviewCase` |
+| `data/compliance/reg_feed.json` | 法規動態 6 則 | 欄位照 `RegUpdate` |
+| `data/compliance/obligations.json` | 本行義務登錄表 | `ob_id`、`source_law`、`article`、`summary`、`policy_refs`、`owner_dept`、`control` |
+| `data/compliance/policy_compliance.json` | 規則參數 | 見上 |
+| `data/compliance/departments.json` | 單位清單 | 8 個單位 |
+| `data/compliance/samples/` | 範例文件（`scripts/make_compliance_samples.py` 產生，有文字層） | |
+| `data/compliance/samples/基金DM_示範全球投資等級債券基金.pdf` | CP-001（2 頁） | R-CP01、02、03、04、05、08×2；「升息降息都不怕」給 AI 判讀 |
+| `data/compliance/samples/社群貼文_美債ETF.png` | CP-002 | 「虧損的可能性是零」規則抓不到、AI 抓；「示範美國長天期公債 ETF」不在貨架 → R-CP09 |
+| `data/compliance/samples/信用卡新戶活動海報.pdf` | CP-003 | P0 0 BLOCK、0 WARN |
+| `data/compliance/samples/理專話術稿_理財講座.txt` | CP-004（P1） | 講座推薦個別基金 → R-CP14 |
+| `data/compliance/samples/fixtures/` | 圖片擷取結果 | |
+| `data/compliance/samples/fixtures/CP-002.json` | CP-002 擷取文字（mock 看圖用） | `{pages: [...], match: {filenames, sha256}}` |
+| `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；45 題：42 題有答案（含商品代號題、11 題授信題、4 題法遵題）、3 題找不到 |
+| `data/kb/` | 文件知識庫 [整批] | 60 份虛構文件 `KB-類別-編號_名稱.md`（法遵（對象 compliance，F-102）：法規摘要 REG-08～11、示範內規 POL-06～08、裁罰案例 CASE-01～02；財管：內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ；授信（對象 rm）：內規 CR 8、產業 IND 5、法規摘要 REG-05～07），只有這個資料夾會被索引。格式見第 3 節 |
 | `data/seed/` | 種子資料 [整批] | 6 個 JSON 檔（`metadata`、`customers`、`accounts`、`transactions`、`loans`、`financials`），由 `python scripts/generate_data.py`（種子 20261203）產生；可手改，但改產生器後要重跑。欄位見第 3 節 |
 | `data/wealth/` | 財管假資料 [整批] | `advisors`、`clients`（W001～W010，KYC、目標）、`holdings`、`products`（WP-001～024）、`market_monthly`（2011-01～2026-11 指數月報酬）、`policy`（門檻、禁用語、必要揭露）、`scenarios`（壓力情境），由 `python scripts/generate_wealth_data.py` 產生（T-HN-017 比對） |
 
@@ -610,6 +624,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `scripts/` | 腳本 | |
 | `scripts/generate_data.py` | 產生假資料（F-04） | `build(seed)`、`write(data, out)`；參數 `--seed`、`--out`；期間 2026-06-01～2026-11-30；個人 20、企業 10 |
 | `scripts/make_demo_docs.py` | 產生 demo 文件（F-31，README 12.5） | Pillow＋系統中文字型畫 `data/demo/statement_wang.png`（王建民的部位、第 2 筆市值模糊、浮水印「模擬資料」）；把圖片 sha256 寫回 `statement_wang.json`；Pillow 在 `backend/requirements-dev.txt` |
+| `scripts/make_compliance_samples.py` | 產生流程 C 範例文件（F-101） | fpdf2＋系統中文字型（嵌入子集）產生有文字層的 PDF、Pillow 畫 PNG；寫 CP-002 fixture 的 sha256；fpdf2 在 `backend/requirements-dev.txt`；重跑結果相同 |
 | `scripts/generate_wealth_data.py` | 產生財管假資料（F-20） | 參數 `--seed`、`--out`；輸出 `data/wealth/` 7 個 JSON（模擬月報酬，非真實市場） |
 | `scripts/generate_credit_data.py` | 產生授信假資料（F-51） | 參數 `--seed`、`--out`；輸出 `data/credit/` 9 個 JSON；跑兩次結果相同；帳戶月資料 2026-06～11 從 `data/seed/transactions.json` 算 |
 | `scripts/aws_setup.py` | 建 AWS 資源（F-36） | `ensure_bucket()`（沿用 `S3_BUCKET` 或同前綴，沒有才建 `banking-agent-hackathon-<帳號後 6 碼>-<隨機 4 碼>`，BucketOwnerEnforced）、`secure_bucket()`（封鎖公開存取四項、SSE-S3、生命週期 1 天）、`ensure_guardrail()`（依 `guardrail_policy` 建或更新、等 READY、發布版本）；印出要填的 `.env` 欄位；不印憑證 |
