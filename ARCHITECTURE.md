@@ -117,12 +117,13 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `backend/app/` | 後端 package | |
 | `backend/app/__init__.py` | package 標記 | 空檔 |
-| `backend/app/main.py` | FastAPI 入口與所有路由 | **全站驗證**（`decide()` 另呼叫 `api_compliance.check_action_role()`，鐵律 20）：`FastAPI(dependencies=[Depends(auth.deps.require_login)])`（鐵律 17；`GET /api/health`、`POST /api/auth/login` 例外；通過後 `request.state.user`＝帳號去掉 pw）；`include_router` 帳號（`api_auth`）、上傳與 AWS、授信、首頁。建 session、`/api/chat`、`/api/actions` 時把登入帳號放 `session.actor`（F-94，送出覆核／送審的稽核用）；改段落與主管覆核的稽核記登入者。`POST /api/sessions` 用 `ensure_workflow()` 擋角色不能用的流程（403）；`GET /api/review/queue`、`POST /api/proposals/{id}/review` 限 `WEALTH_REVIEW_ROLES`；`GET /api/wealth/clients` 對理專只列 `advisors.json` 裡自己的客戶。模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON；`DecisionIn.edits` 帶核對卡改過的值）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409；寫稽核紀錄）、`GET /api/review/queue`（F-28 主管覆核清單，草稿不列）、`POST /api/proposals/{id}/review`（`approve`／`return`，退回必填意見，只能覆核待覆核的；寫稽核紀錄）、`GET /api/proposals/{id}/audit`；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
+| `backend/app/main.py` | FastAPI 入口與所有路由 | **全站驗證**（`decide()` 另呼叫 `api_compliance.check_action_role()`〔鐵律 20〕與 `api_service_qa.check_action_role()`〔鐵律 27〕）：`FastAPI(dependencies=[Depends(auth.deps.require_login)])`（鐵律 17；`GET /api/health`、`POST /api/auth/login` 例外；通過後 `request.state.user`＝帳號去掉 pw）；`include_router` 帳號（`api_auth`）、上傳與 AWS、授信、首頁。建 session、`/api/chat`、`/api/actions` 時把登入帳號放 `session.actor`（F-94，送出覆核／送審的稽核用）；改段落與主管覆核的稽核記登入者。`POST /api/sessions` 用 `ensure_workflow()` 擋角色不能用的流程（403）；`GET /api/review/queue`、`POST /api/proposals/{id}/review` 限 `WEALTH_REVIEW_ROLES`；`GET /api/wealth/clients` 對理專只列 `advisors.json` 裡自己的客戶。模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON；`DecisionIn.edits` 帶核對卡改過的值）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409；寫稽核紀錄）、`GET /api/review/queue`（F-28 主管覆核清單，草稿不列）、`POST /api/proposals/{id}/review`（`approve`／`return`，退回必填意見，只能覆核待覆核的；寫稽核紀錄）、`GET /api/proposals/{id}/audit`；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
 | `backend/app/api_cloud.py` | 上傳與 AWS 狀態 API（F-31／F-32 上傳、F-35 狀態列） | `router`（APIRouter）：`POST /api/uploads`（multipart：`file`、`session_id`；回 `file_id`、`kind`、`size`、`sha256`、`url`…，不合規定 400／413）、`GET /api/uploads/{file_id}`（`FileResponse`；另外接受 `?access_token=`，`<audio>` 用）、`GET /api/cloud/status`、`POST /api/cloud/status/refresh`；轉出 `clear_uploads`；狀態：完成 |
 | `backend/app/api_auth.py` | 帳號 API（F-82～F-88、F-95） | `router`：`POST /api/auth/login`（錯 5 次鎖 30 秒 → 429＋`retry_after`；帳號不存在與密碼錯同一句）、`GET/PATCH /api/me`（帶 role／perm → 403）、`POST /api/me/password`、`GET /api/me/logins`、`GET /api/users`（名冊不含 Email）、`GET /api/admin/users`、`PATCH /api/admin/users/{id}`（最後一位管理員 409）、`POST /api/admin/users/{id}/reset-password`、`GET /api/admin/audit`；body 用寬鬆 JSON 讀取（不用 pydantic，避免 422 把密碼原樣回傳）；錯誤一律 `{detail:{detail, code}}` |
 | `backend/app/api_credit.py` | 授信 API（流程 A，F-66～F-69） | `router`（APIRouter，前綴 `/api/credit`）：`GET /cases`（案件清單＋目前報告狀態；RM 只列 `rm_id` 是自己的）、`GET /cases/{id}`、`GET /reports/{id}`、`PATCH /reports/{id}/sections/{sid}`（RM 改段落 → 段落檢查 → 自動重檢，該輪標 `trigger`；鎖定或 session 忙碌回 409）、`GET /reports/{id}/review`、`POST /reports/{id}/review/{qid}/answer`（RM 回覆審查員；寫稽核 `answer_review`、重檢）、`GET /queue`（審查部待審清單）、`POST /reports/{id}/decision`（限 `CREDIT_DECISION_ROLES`；`approve`／`conditional` 要條件／`return` 要意見；只能決定待審的，否則 409；審查部是「林襄理（虛構）」）、`GET /reports/{id}/audit`；報告從 `main.sessions` 找（延遲 import）；狀態：完成 |
 | `backend/app/api_home.py` | 首頁 API（F-89） | `router`：`GET /api/home`（呼叫 `home.build_home()`）、`GET /api/home/search?q=`（F-93，沿用 `kb.search` 的 BM25＋代碼比對、不經模型，回段落摘要最多 8 筆；找不到回 `not_found`）；使用者從 `request.state.user`（全站驗證放的）讀，沒有就 401 |
 | `backend/app/api_compliance.py` | 法遵 API（F-100～F-116、F-122） | 前綴 `/api/compliance`：`GET/POST /reviews`（送審登入就可以＝共用法遵關卡 F-122）、`GET /reviews/{id}`、`/file`（原檔）、`/audit`、`POST /run`（NDJSON，建 session 寫回 `case.session_id`）、`PATCH /findings/{fid}`（不採納要理由 400、鎖定 409）、`POST /revise`（新版本＋`run_all_rules` 重檢）、`GET /diff`、`POST /submit`（NDJSON 確認卡；結論跟建議不同要意見；待核決可再送）、`GET/POST /reg-updates`、`GET /reg-updates/{id}`、`POST /run`、`PATCH /obligations/{ob}`、`POST /notice`（NDJSON）、`GET /notices`；其餘 `require_roles(*COMPLIANCE_ROLES)`；`check_action_role()`（`main.decide` 呼叫，法遵專員確認簽署 → 403）、`reset()`、首頁海報函式 |
+| `backend/app/api_service_qa.py` | 客服品質 API（F-190～F-198） | 前綴 `/api/service-qa`：`GET /calls`（清單＋批次摘要＋session_id）、`GET /calls/{id}`、`POST /batch/run`（NDJSON）、`PATCH /calls/{id}/coaching`、`POST /calls/{id}/coaching/send`（NDJSON 確認卡）、`POST /calls/{id}/escalate`；`SERVICE_QA_ROLES`；`check_action_role()`（`main.decide` 呼叫）、`reset()`、首頁海報 `poster_callbacks`、`poster_qa_summary`、`home_todos()` |
 | `backend/app/home.py` | 首頁資料（F-89，鐵律 19） | `build_home(user, *, wealth, credit, proposals, kb_docs, accounts, tool_count, system, today)`：**只用程式從資料算、不呼叫模型**。海報 8 種（`my_clients`、`proposals`、`review_queue`、`my_cases`、`flags`、`credit_queue`、`latest_rules`、`system`），依 `roles.ROLE_POSTERS` 取 3 張；日期用資料的 `as_of`（今日登入人數例外，用真實日期）；算不出東西時那張改「目前沒有…」、num 0；待辦依角色最多 5 筆；公告依角色（知識庫 `audience`）取生效日最新 5 份；每塊都包 try，壞一塊不影響整頁 |
 | `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`（含 `data_dir`、`kb_dir`、`static_dir`）；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
 | `backend/app/auth/` | 帳號系統（F-82～F-88，README 第 14 節） | 見下方 backend/app/auth/ |
@@ -191,6 +192,20 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/research/charts.py` | 圖表規格（F-165） | `make_chart(preset)`：returns、returns_1m、cumulative、zscore；只產規格，前端用 SVG 畫 |
 | `backend/app/research/rules.py` | 研究規則（F-168，R-RS） | `check_research(report, edition)`（格式同 B 的合規結果）、`validate_house_view()`、`known_ids()`、`extract_citations()`；不 import 模型 |
 
+### backend/app/service_qa/
+
+這個資料夾做什麼：流程 F 客服品質的資料狀態與純程式品檢（README 第 18 節；分數由程式算，鐵律 27）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/service_qa/` | 客服品質 | |
+| `backend/app/service_qa/__init__.py` | package 標記 | |
+| `backend/app/service_qa/types.py` | 介面 | 通話摘要／明細、評分項、發現、客訴風險、輔導卡（欄位同前端 `service_qa/types.ts`） |
+| `backend/app/service_qa/store.py` | 記憶體狀態 | 通話、逐字稿、情緒 fixture、品檢結果、輔導卡；`reset()` |
+| `backend/app/service_qa/rules.py` | 評分表與 R-QA 規則（純程式） | 依評分表權重算分；R-QA05 程式觸發先標「待 AI 確認」不扣分；客訴風險三條件（2 個以上高、1 個中） |
+| `backend/app/service_qa/masking.py` | 個資遮罩 | 身分證字號、帳號、電話遮罩後才顯示與儲存 |
+| `backend/app/service_qa/engine.py` | 品檢流程 | 逐字稿 → 程式檢核 → 情緒 → AI 發現 → 分數與風險 → 輔導卡草稿；批次摘要（平均分、通過率、常見問題、需回電） |
+
 ### backend/app/agent/
 
 這個資料夾做什麼：Agent 迴圈、系統提示詞、對話 session。
@@ -256,6 +271,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/llm/providers/mock_wealth.py` | 流程 B 離線劇本（F-27） | `WealthScript.next()`：「送出」→ `submit_for_review`；「建議書／規劃／面談／健檢／準備／部位」→ 依客戶跑劇本；F-29：「蒙地卡羅／成功機率」→ `get_proposal` → `plan_goal(method=monte_carlo)`；王建民第一版方案（名稱「方案一」）的第 4 段故意多一句過度承諾「一定會回本」，讓 Guardrails 第二層攔下（demo 第 3 步，T-HN-024 驗證），第二版改寫時拿掉；「不想碰海外」→ 用 `DOMESTIC_PLANS`（只投資台灣）重新配置 → 壓力測試 → 重寫 4～6 段 → 檢查（WARN 寫第 7 段再檢查）；「客戶版／面談重點」→ `get_proposal` → 寫 `client_summary`、`talking_points`；問題含 `up_…` 檔案 ID 且提到判讀／對帳單／文件／存摺 → `extract_document`（核對卡；確認後回覆寫入的部位，取消就說沒寫入）；含檔案 ID 且提到錄音／面談 → `transcribe_meeting` → `summarize_meeting` → 回覆重點與 KYC 落差（不改 KYC）（KYC 過期就停；教育金目標走林美華的選項劇本；其他：持有 → 健檢 → 試算 → 查文件 ×2 → 篩選 → 配置 → 壓力測試 → 寫 6 段 → 合規檢查 → 有 BLOCK 就改第二版 `WANG_PLAN_2` → 重寫 → 第 7 段說明 WARN → 再檢查）；規定類關鍵字 → `search_bank_docs` 摘錄。段落文字是模板，數字一律從工具結果取（`_dig()`），所以會通過 R-W14；狀態：**假模型**，完成 |
 | `backend/app/llm/providers/mock_credit.py` | 流程 A 離線劇本（F-70） | `CreditScript.next()`：「授信報告」→ 讀案件與全部分析工具 → 查知識庫（產業、週轉金、核決權限；利害關係人另查）→ `propose_terms`（先照申請額度）→ 寫各段 → `check_credit_compliance`；R-C08 → 額度降到 `wc_cap×1.1`（取 10 萬）→ 重寫 c1／c7／c12 → 重檢；R-C04 → 列兩個選項停下、不自行改擔保；WARN → 寫 c13（addresses）→ 重檢 → `request_ai_review`；缺件 → 引用 KB-CR-03 列缺件停下；「同意…質押」→ `update_credit_case`（借戶的定存單擔保品）→ 重做；「已回覆」→ 讀提示詞裡的 RM 回覆 → 加承諾條件重提條件 → 改 c6／c11／c12 → 檢查 → `submit_credit_case`；段落被退回就拿掉被點名的數字，退兩次改保守寫法；`reviewer_reply()`：審查員呼叫回規則版題目 JSON |
 | `backend/app/llm/providers/mock_compliance.py` | 流程 C 離線劇本（F-120） | CP-001（規則＋商品不符＋AI 判讀「升息降息都不怕」→ 不同意；全部採納 → v2 只剩 R-CP05 WARN → 修改後同意 → 送核決確認卡）、CP-002（規則 0 條、AI 抓到隱含保證附 KB-CASE-01、R-CP09）、CP-003（0 BLOCK 0 WARN → 同意）、RF-01（義務 3、部分 2、未涵蓋 1、受影響商品 5 檔）、RF-02（義務 6、已涵蓋 1、部分 2、未涵蓋 3）；看圖擷取回 fixture；`mock_provider.py` 依【法遵擷取】標記或工具清單（`run_ad_rules`／`extract_obligations`）分派 |
+| `backend/app/llm/providers/mock_service_qa.py` | 流程 F 離線劇本（F-198） | 批次品檢 6 通：QA-01 100、QA-02 70（R-QA02 重大缺失）、QA-03 60（R-QA03＋R-QA05 可轉法遵）、QA-04 90（風險高需回電）、QA-05 90、QA-06 80；問 AI 回 R-QA05 時間與原句；`mock_provider.py` 看工具清單有 `run_scorecard` 分派 |
 
 ### backend/app/cloud/
 
@@ -335,6 +351,14 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/tools/assess_coverage.py` | C2 涵蓋判斷（F-114） | 引用必須存在且是候選；影響度（未涵蓋 ≥2 為高）與受影響商品由程式算 |
 | `backend/app/tools/draft_policy_amendment.py` | C2 內規修訂建議（F-115） | 原條文要在引用的段落裡；沒用「建議」開頭自動補 |
 | `backend/app/tools/create_notice.py` | C2 法規異動通報單（F-116） | `requires_confirmation`；法遵主管；期限＝as_of＋`amend_days`；各負責單位待辦；稽核 |
+| `backend/app/tools/list_calls.py` | F 通話清單 |  |
+| `backend/app/tools/get_call.py` | F 讀一通 | 逐字稿（遮罩）、情緒 |
+| `backend/app/tools/run_scorecard.py` | F 程式評分（F-192） | 依評分表與 R-QA 規則 |
+| `backend/app/tools/get_sentiment.py` | F 情緒曲線（F-37 沿用） |  |
+| `backend/app/tools/add_qa_finding.py` | F AI 發現（附時間點與原句，程式驗證） |  |
+| `backend/app/tools/draft_coaching.py` | F 輔導卡草稿（F-196） | 問題、原句與時間、建議說法、範例句 |
+| `backend/app/tools/send_coaching.py` | F 送輔導（F-196） | `requires_confirmation`；只有客服主管 |
+| `backend/app/tools/escalate_to_compliance.py` | F 轉法遵（F-196） | 呼叫流程 C 共用關卡，`source_workflow=service_qa`，送遮罩過的片段 |
 | `backend/app/tools/request_ai_review.py` | AI 審查員（F-64，鐵律 14） | 不需確認；要先有沒有 BLOCK 的檢查；`run_review()` 用 `reviewer_prompt` 經 LLM 閘道呼叫，**`REVIEWER_TOOLS=()` 不帶任何工具**、只給唯讀的報告摘要；回覆用 `reviewer.parse_llm_questions()` 解析，失敗改用 `rule_questions()`（`source=rules`）；送 `review_questions` 事件 |
 | `backend/app/tools/answer_review_question.py` | 擋 Agent 回覆審查員 | 一律丟 `BankError`：審查員的問題只能由 RM 在畫面回覆（T-HN-048） |
 | `backend/app/tools/submit_credit_case.py` | 送審查部審查（F-66） | **需要確認**；`describe_action()` 跑 `CreditReport.submit_problems()`（沒有 BLOCK、WARN 都說明、檢查後沒再改、審查員做過、high 都已回覆），通過才跳確認卡「送審查部審查」；確認後 `status=pending_review`、鎖定、寫稽核 `submit` |
@@ -352,6 +376,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/workflows/credit_memo/` | 流程 A：授信報告 Agent | 資料夾內三個檔 |
 | `backend/app/workflows/compliance_review.py` | 流程 C1 文件法遵審查（`compliance_review`） | 提示詞照 README 15.10；`max_steps=48`；工具清單 C1 九個＋`search_bank_docs` |
 | `backend/app/workflows/reg_change.py` | 流程 C2 法規異動衝擊分析（`reg_change`） | 工具清單 C2 七個＋`search_bank_docs` |
+| `backend/app/workflows/service_qa.py` | 流程 F 客服品質（`service_qa`） | 提示詞照 README 18.5 |
 | `backend/app/workflows/credit_memo/__init__.py` | 流程 A 定義 | `TOOLS`（18 個：16 個授信工具＋`search_bank_docs`、`write_section`）、`WORKFLOW`（`user_role="rm"`、`max_steps=48`、範例問題 5 個） |
 | `backend/app/workflows/credit_memo/prompts.py` | 流程 A 系統提示詞（13.8） | `RULES`（停止條件、數字只用工具結果、不做授信決定、改條件要 RM 同意、不能回覆審查員）；`system_prompt()` 帶案號、借戶、`_review_line()`（RM 已回覆的問題、目前建議額度、RM 的修改、審查部退回意見） |
 | `backend/app/workflows/credit_memo/reviewer_prompt.py` | AI 審查員提示詞 | `MARKER="【AI 審查員】"`（mock 靠它辨識）；`reviewer_prompt(limits)`：審查部角度、只能提問不能改、回 JSON `{"questions": [...]}` |
@@ -450,6 +475,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_marketing_engine.py` | T-HN-094～098 | 客群、漏斗、預估、文案預檢；引擎不 import 模型 |
 | `backend/tests/test_research_data.py` | T-HN-107 | 投研假資料 |
 | `backend/tests/test_research_engine.py` | T-HN-108～112、117 | 快照、顯著變動、圖表、規則、觀點驗證；不 import 模型 |
+| `backend/tests/test_service_qa.py` | T-HN-119～125 | 流程註冊與權限、評分、發現驗證、客訴風險、輔導卡確認、轉法遵、個資遮罩、批次品檢斷網端到端 |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock（子行程用暫存帳號檔、先用管理員登入）：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_auth_login.py` | T-HN-058～061、068 | 從路由表自動列出所有 `/api/*`，沒 token 都 401；5 個示範帳號登入與 `/api/me`；鎖定（可替換時鐘）；token 竄改、過期、別的 secret；登入紀錄 10 筆 |
 | `backend/tests/test_auth_account.py` | T-HN-062～064、067 | 改密碼各種錯誤碼；個人資料；帳號管理（403、改角色、重設密碼、最後一位管理員 409、稽核只增不改）；帳號持久與重置 Demo 不影響帳號 |
@@ -496,6 +522,9 @@ FastAPI  backend/app/main.py ─────────────────
 | `data/compliance/samples/fixtures/CP-002.json` | CP-002 擷取文字（mock 看圖用） | `{pages: [...], match: {filenames, sha256}}` |
 | `data/marketing/` | 流程 D 行銷假資料 [整批]（F-131，`scripts/generate_marketing_data.py`，種子 20261204，全部虛構） | customers、segments、advisors、campaign_history、channels、policy_marketing（門檻、上限、新上架日）、campaigns |
 | `data/research/` | 流程 E 投研假資料 [整批]（F-161，`scripts/generate_research_data.py`，全部虛構） | news、macro、house_view_prev（上月觀點）、templates（月報段落範本）、reports、policy_research（規則參數、聲明） |
+| `data/service_qa/` | 流程 F 客服假資料 [整批]（F-191，全部虛構） | `agents.json`、`calls.json`（6 通）、`scorecard.json`（評分表與權重）、`policy_qa.json`（客訴風險條件、關鍵詞） |
+| `data/service_qa/transcripts/` | 逐字稿 [整批] | QA-01～06，格式同 B 的逐字稿 fixture |
+| `data/service_qa/sentiment/` | 情緒 fixture [整批] | QA-01～06，格式同 F-37 |
 | `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；45 題：42 題有答案（含商品代號題、11 題授信題、4 題法遵題）、3 題找不到 |
 | `data/kb/` | 文件知識庫 [整批] | 60 份虛構文件 `KB-類別-編號_名稱.md`（法遵（對象 compliance，F-102）：法規摘要 REG-08～11、示範內規 POL-06～08、裁罰案例 CASE-01～02；財管：內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ；授信（對象 rm）：內規 CR 8、產業 IND 5、法規摘要 REG-05～07），只有這個資料夾會被索引。格式見第 3 節 |
 | `data/seed/` | 種子資料 [整批] | 6 個 JSON 檔（`metadata`、`customers`、`accounts`、`transactions`、`loans`、`financials`），由 `python scripts/generate_data.py`（種子 20261203）產生；可手改，但改產生器後要重跑。欄位見第 3 節 |

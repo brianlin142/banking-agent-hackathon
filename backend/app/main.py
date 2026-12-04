@@ -15,6 +15,7 @@ from .api_auth import router as auth_router
 from .api_cloud import clear_uploads, router as cloud_router
 from .api_home import router as home_router
 from .api_compliance import router as compliance_router
+from .api_service_qa import router as service_qa_router
 from .api_credit import router as credit_router
 from .auth.deps import ensure_workflow, request_actor, require_login, require_roles
 from .auth.roles import WEALTH_REVIEW_ROLES
@@ -42,6 +43,7 @@ app.include_router(cloud_router)  # 上傳與 AWS 狀態 API（F-30～F-35）
 app.include_router(credit_router)  # 流程 A 授信報告 API（F-50～F-70）
 app.include_router(home_router)  # 首頁 API（F-89）
 app.include_router(compliance_router)  # 流程 C 法遵檢核 API（F-100～F-116）
+app.include_router(service_qa_router)  # 流程 F 客服品質 API（F-190～F-198）
 
 
 class SessionIn(BaseModel):
@@ -163,6 +165,8 @@ def decide(action_id: str, body: DecisionIn, request: Request) -> StreamingRespo
     session.actor = getattr(request.state, "user", None)
     from .api_compliance import check_action_role
     check_action_role(session, action_id, body.approve, session.actor)  # 鐵律 20：法遵簽署只給法遵主管（T-HN-080）
+    from .api_service_qa import check_action_role as sqa_check
+    sqa_check(session, action_id, body.approve, session.actor)  # 鐵律 27：送輔導只給客服主管
     return _stream(session, lambda: loop.resume(store, session, action_id, body.approve, body.edits))
 
 
@@ -366,6 +370,8 @@ def reset() -> dict:
     clear_uploads()  # 上傳暫存檔一起刪（T-HN-037）
     from .api_compliance import reset as reset_compliance
     reset_compliance()  # 流程 C 的案件、版本、法規分析回到初始
+    from .api_service_qa import reset as reset_sqa
+    reset_sqa()  # 流程 F 的品檢結果回到初始
     return {"status": "reset", "as_of": store.as_of.isoformat()}
 
 

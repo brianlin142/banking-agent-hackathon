@@ -417,6 +417,22 @@ POSTER_FALLBACK.update({
 })
 
 
+# 流程 F 客服品質（README 第 18 節）：海報與待辦由 api_service_qa 用程式算（不呼叫模型，鐵律 19）
+def _sqa(name: str):
+    def call(user: dict, ctx: dict) -> dict:
+        from . import api_service_qa
+        return getattr(api_service_qa, name)(user, ctx)
+    return call
+
+
+POSTERS.update({"callbacks": _sqa("poster_callbacks"), "qa_summary": _sqa("poster_qa_summary")})
+try:
+    from .api_service_qa import POSTER_FALLBACK as _SQA_FALLBACK
+    POSTER_FALLBACK.update(_SQA_FALLBACK)
+except Exception:  # noqa: BLE001  首頁不能因為某個模組壞掉而失敗
+    pass
+
+
 def _compliance_todos(user: dict, ctx: dict) -> list[dict]:
     """法遵專員：待審案件；法遵主管（與管理員）：待核決；通報單的負責單位待辦：該單位的角色看得到，管理員看全部。"""
     role = user.get("role")
@@ -499,6 +515,9 @@ def _todos(user: dict, ctx: dict) -> list[dict]:
                         "link": _module_link(role, "credit", case=r["case_id"])})
     elif role == "credit_reviewer":
         out += _credit_queue_todos(ctx, role)
+    elif role == "service_supervisor":
+        from .api_service_qa import home_todos
+        out += home_todos(user)
     elif role == "admin":
         default_pw = [a for a in ctx["accounts"] if not a.get("pw_changed_at")]
         if default_pw:
