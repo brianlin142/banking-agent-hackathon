@@ -1,5 +1,5 @@
-"""流程 E：規則檢查（F-168）。R-RS01～R-RS10 是純程式（app.research.rules，E1），不經模型（T-HN-117）。
-每次結果只增不改地存進報告的 checks，並送 check_result 事件。有 BLOCK 時 Agent 修正（最多 3 輪），還有就交給研究員。"""
+"""流程 E：規則檢查（F-168）。R-RS01～R-RS10 是純程式（app.research.rules.check_research），不經模型。
+結果存進 Report.last_check（歷史在工作狀態），送 check_result 事件。有 BLOCK 時 Agent 修正（最多 3 輪），還有就交給研究員。"""
 from __future__ import annotations
 
 from . import research_workbench as rw
@@ -8,24 +8,23 @@ from .registry import Tool, ToolContext
 
 def handler(args: dict, ctx: ToolContext) -> dict:
     r = rw.report_of(ctx)
-    r.require_editable()
+    rw.require_editable(r)
     result = rw.run_check(r, "advisor")
-    max_rounds = rw.data_policy().get("max_revision_rounds", 3)
+    max_rounds = rw.rstore().policy.get("max_revision_rounds", 3)
     out = dict(result)
-    out["revision_round"], out["max_revision_rounds"] = r.revision_round, max_rounds
-    if result.get("block_count") and r.revision_round >= max_rounds:
+    out["revision_round"], out["max_revision_rounds"] = rw.extra(r)["revision_round"], max_rounds
+    if result.get("block_count") and out["revision_round"] >= max_rounds:
         out["next"] = f"已修正 {max_rounds} 輪仍有 BLOCK：停止修改，把剩下的問題交給研究員決定。"
     elif result.get("block_count"):
         out["next"] = "有 BLOCK：用 write_report_section 改段落或 propose_house_view 補證據後再檢查。"
     else:
         out["next"] = "沒有 BLOCK：停在報告預覽，請研究員審閱後按「AI 審稿」。"
     events = [{"type": "check_result", "report_id": r.report_id, "result": result}]
-    if not result.get("block_count"):
-        r.progress[7] = True
-        events.append(rw.progress_event(r, 7))
-    events.append(rw.section_event(r, []))
-    out["_events"] = events
-    return out
+    if result.get("block_count"):
+        rw.extra(r)["progress"].pop(7, None)
+        out["_events"] = events + [rw.section_event(r, [])]
+        return out
+    return rw.with_events(r, "check_research", out, events + [rw.section_event(r, [])])
 
 
 def summarize(res: dict) -> str:

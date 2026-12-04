@@ -1,7 +1,0 @@
-{"note": "虛構示範資料（E2 測試替身）",
- "items": [
-  {"indicator_id": "MC-01", "name": "示範美國 CPI 年增率", "latest": 2.9, "previous": 2.7, "unit": "%", "released_on": "2026-11-13"},
-  {"indicator_id": "MC-02", "name": "示範政策利率", "latest": 3.75, "previous": 3.75, "unit": "%", "released_on": "2026-11-06"},
-  {"indicator_id": "MC-03", "name": "示範台灣出口年增率", "latest": 8.4, "previous": 6.1, "unit": "%", "released_on": "2026-11-07"},
-  {"indicator_id": "MC-04", "name": "示範美國失業率", "latest": 4.3, "previous": 4.1, "unit": "%", "released_on": "2026-11-06"}
- ]}

@@ -1,9 +1,0 @@
-{"note": "虛構示範資料（E2 測試替身）", "report_id": "RS-2026-10", "as_of": "2026-10-31",
- "views": [
-  {"asset_class": "台股", "view": "中立", "reason": "出口回溫但評價偏高"},
-  {"asset_class": "美股", "view": "加碼", "reason": "企業獲利穩健"},
-  {"asset_class": "新興股", "view": "中立", "reason": "評價便宜但資金動能不穩"},
-  {"asset_class": "投資等級債", "view": "中立", "reason": "等待降息訊號明朗"},
-  {"asset_class": "非投資等級債", "view": "減碼", "reason": "利差偏低"},
-  {"asset_class": "美元", "view": "中立", "reason": "利差優勢縮小"}
- ]}
