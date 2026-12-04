@@ -1,3 +1,5 @@
+> **本專案已搬到 https://github.com/jousinliAaron1224/sme-loan-agent ，這裡停止更新。**
+
 # banking-agent-hackathon：金融 AI 工作台（AI Workbench for Banking，華南銀行黑客松）
 
 ## 0. 這是什麼
