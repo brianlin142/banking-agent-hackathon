@@ -1,5 +1,6 @@
 // 流程 E 投研報告的介面約定（README 第 17 節，F-160～F-174）。
-// 前端子代理（E3）依變更文件先定義；正本是 backend/app/research/types.py，合併時以後端為準對齊欄位名。子代理只能「加」。
+// 兩層：Api* ＝後端回應原樣（正本 backend/app/research/types.py 的 public()，欄位名一字不改）；
+// 其他（ResearchReport…）＝畫面用的形狀，由 researchApi.ts 的 adaptReport() 從 Api* 轉過來（mock.ts 直接產生這層）。子代理只能「加」。
 
 import type { AgentEvent, CardField } from "../types";
 
@@ -8,7 +9,7 @@ export type RsSeverity = "BLOCK" | "WARN" | "INFO";
 export type ReportStatus = "drafting" | "reviewing" | "pending_compliance" | "pending_publish" | "published";
 export type Stance = "overweight" | "neutral" | "underweight";
 /** 6 個資產類別（F-167） */
-export type AssetClass = "tw_eq" | "us_eq" | "em_eq" | "ig_bond" | "hy_bond" | "usd";
+export type AssetClass = "tw_equity" | "us_equity" | "em_equity" | "ig_bond" | "hy_bond" | "usd";
 export type Edition = "advisor" | "client";
 
 /** 一個可引用的事實（數字一定由程式算；F-162、F-165）。ID 例如 D-GL_IG-1M、CH-01-US_EQ */
@@ -113,8 +114,9 @@ export interface SectionProblem {
 
 /** 月報一段（第 10 節）：事實區與研究員觀點區分開（鐵律 25） */
 export interface RsSection {
-  section_id: string;        // 「01」…「07」、「90」（附錄）
+  section_id: string;        // 後端 s0～s8；mock 用「01」…「90」
   no: number;
+  key: string;               // cover / highlights / market_review / macro_events / moves / house_view / risk_scenarios / talking_points / appendix
   title: string;
   cite_id: string;           // 發布後在知識庫的段落 ID：RS-2026-11-03
   advisor_only: boolean;     // 第 7 段理專面談重點
@@ -243,3 +245,165 @@ export type ResearchEvent =
   | AgentEvent;
 
 export const STANCE_LABEL: Record<Stance, string> = { overweight: "加碼", neutral: "中立", underweight: "減碼" };
+
+// ======================= 後端回應原樣（backend/app/research/types.py） =======================
+
+export interface ApiFact {
+  fact_id: string;
+  kind: "market" | "move" | "chart" | "stress" | "news" | "macro" | "calc" | string;
+  label: string;
+  value: unknown;
+  unit: string;              // pct（小數）／sigma／rank／text…
+  as_of: string;
+  source: string;
+  method: string;
+  series_id: string | null;
+}
+
+export interface ApiMove {
+  move_id: string;
+  kind: "sigma" | "combo";
+  label: string;
+  series_ids: string[];
+  direction: "up" | "down" | "mixed";
+  return_1m: number | null;
+  z: number | null;
+  mean: number | null;
+  std: number | null;
+  threshold: number | null;
+  signal_id: string | null;
+  returns: Record<string, number>;
+  fact_ids: string[];
+}
+
+export interface ApiChart {
+  chart_id: string;
+  chart_type: "bar" | "grouped_bar" | "line";
+  title: string;
+  categories: string[];
+  series: { key: string; name: string; values: (number | null)[] }[];
+  unit: string;              // pct（小數）／sigma
+  source: string;
+  as_of: string;
+  note: string;
+  fact_ids: string[];
+}
+
+export interface ApiViewItem {
+  asset_class: AssetClass;
+  label: string;
+  prev_view: Stance;
+  view: Stance;
+  reason: string;
+  evidence: string[];
+  changed: boolean;
+  view_label: string;
+  prev_view_label: string;
+}
+
+export interface ApiHouseView {
+  as_of: string;
+  prev_report_id: string;
+  updated_by: "agent" | "human";
+  items: ApiViewItem[];
+  changed_count: number;
+}
+
+export interface ApiSection {
+  section_id: string;        // s0～s8
+  no: number;
+  key: string;
+  title: string;
+  fact_text: string;         // 事實區，句中 [ID]
+  view_text: string;         // 研究員觀點區
+  has_fact: boolean;
+  has_view: boolean;
+  advisor_only: boolean;
+  by: "program" | "agent" | "human";
+  max_chars: number | null;
+  generated: string[];
+  chart_ids: string[];
+  version: number;
+  updated_at: string;
+  kb_id: string;             // RS-2026-11-03
+  chars: number;
+}
+
+export interface ApiReviewQuestion {
+  q_id: string;
+  severity: "high" | "medium" | "low";
+  section_id: string;
+  question: string;
+  evidence: string[];
+  status: "open" | "replied" | "resolved";
+  reply: string;
+}
+
+export interface ApiComplianceLink {
+  case_id: string;
+  status: "not_submitted" | "submitted" | "signed";
+  conclusion: "" | "approve" | "conditional" | "reject";
+  signed_at: string;
+  revised: boolean;
+}
+
+/** check_research 的回傳（同 B 的 check_compliance） */
+export interface ApiCheck {
+  rule_version?: string;
+  checked_at: string;
+  report_id: string;
+  as_of: string;
+  edition: Edition;
+  results: { rule_id: string; title: string; severity: RsSeverity; status: "pass" | "fail"; message: string; evidence: unknown; basis: unknown }[];
+  block_count: number;
+  warn_count: number;
+  blocks: string[];
+  warns: string[];
+}
+
+export interface ApiReport {
+  report_id: string;
+  kind: string;
+  title: string;
+  period: string;
+  as_of: string;
+  status: ReportStatus;
+  status_label: string;
+  author: string;
+  author_id: string;
+  created_at: string;
+  updated_at: string;
+  sections: ApiSection[];
+  client_sections: ApiSection[];
+  house_view: ApiHouseView | null;
+  facts: Record<string, ApiFact>;
+  moves: ApiMove[];
+  charts: ApiChart[];
+  last_check: ApiCheck | null;
+  check_rounds: number;
+  block_count: number;
+  warn_count: number;
+  review_questions: ApiReviewQuestion[];
+  open_high: number;
+  compliance: ApiComplianceLink;
+  published_by: string;
+  published_at: string;
+  locked: boolean;
+  session_id: string;
+  /** 以下後端還沒有（回報列為需要）：等主管確認的發布確認卡、知識庫文件 ID */
+  pending_action?: PublishInfo["pending_action"];
+  kb_doc_id?: string;
+}
+
+export interface ApiReportSummary {
+  report_id: string;
+  kind: string;
+  title: string;
+  period: string;
+  as_of: string;
+  status: ReportStatus;
+  status_label: string;
+  author: string;
+  updated_at: string;
+  locked: boolean;
+}

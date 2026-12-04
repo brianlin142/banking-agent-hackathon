@@ -76,11 +76,11 @@ function buildFacts(): Record<string, RsFact> {
 // ---------- 新聞與總經（get_news、get_macro；虛構） ----------
 const NEWS: RsNews[] = [
   { news_id: "N-11-02", date: "2026-11-06", title: "示範央行會後聲明偏鴿，市場上修 12 月降息機率", body: "示範央行維持利率不變，但聲明刪除「進一步緊縮」字眼，期貨市場隱含的 12 月降息機率升至七成。", topics: ["利率"], assets: ["ig_bond", "gov_bond"], source_label: "示範財經社", cited: false },
-  { news_id: "N-11-05", date: "2026-11-12", title: "示範美國 CPI 年增率小幅回升至 3.1%", body: "能源與房租帶動 10 月 CPI 年增率高於前值，核心物價持平；分析師認為降息步調可能放緩。", topics: ["通膨"], assets: ["ig_bond", "us_eq"], source_label: "示範經濟日報", cited: false },
-  { news_id: "N-11-08", date: "2026-11-15", title: "AI 伺服器訂單續強，示範科技股財報優於預期", body: "多家示範科技公司上修全年營收展望，帶動科技類股單月大漲。", topics: ["科技"], assets: ["us_eq", "tw_eq"], source_label: "示範財經社", cited: false },
-  { news_id: "N-11-09", date: "2026-11-18", title: "新興市場資金連三週淨流出", body: "示範資金流向統計顯示，新興市場股債基金連續三週淨流出，以亞洲以外地區為主。", topics: ["資金流向"], assets: ["em_eq", "em_bond"], source_label: "示範投資週刊", cited: false },
-  { news_id: "N-11-12", date: "2026-11-20", title: "地緣政治升溫，部分新興國家貨幣走弱", body: "區域衝突消息使部分新興國家貨幣單週貶值，新興債利差擴大。", topics: ["地緣政治", "匯率"], assets: ["em_eq", "em_bond"], source_label: "示範國際新聞", cited: false },
-  { news_id: "N-11-15", date: "2026-11-22", title: "台灣 10 月出口年增 18%，連 8 個月正成長", body: "電子零組件與資通產品出口創同期新高，示範主計機關上修全年成長率。", topics: ["出口"], assets: ["tw_eq"], source_label: "示範經濟日報", cited: false },
+  { news_id: "N-11-05", date: "2026-11-12", title: "示範美國 CPI 年增率小幅回升至 3.1%", body: "能源與房租帶動 10 月 CPI 年增率高於前值，核心物價持平；分析師認為降息步調可能放緩。", topics: ["通膨"], assets: ["ig_bond", "us_equity"], source_label: "示範經濟日報", cited: false },
+  { news_id: "N-11-08", date: "2026-11-15", title: "AI 伺服器訂單續強，示範科技股財報優於預期", body: "多家示範科技公司上修全年營收展望，帶動科技類股單月大漲。", topics: ["科技"], assets: ["us_equity", "tw_equity"], source_label: "示範財經社", cited: false },
+  { news_id: "N-11-09", date: "2026-11-18", title: "新興市場資金連三週淨流出", body: "示範資金流向統計顯示，新興市場股債基金連續三週淨流出，以亞洲以外地區為主。", topics: ["資金流向"], assets: ["em_equity", "em_bond"], source_label: "示範投資週刊", cited: false },
+  { news_id: "N-11-12", date: "2026-11-20", title: "地緣政治升溫，部分新興國家貨幣走弱", body: "區域衝突消息使部分新興國家貨幣單週貶值，新興債利差擴大。", topics: ["地緣政治", "匯率"], assets: ["em_equity", "em_bond"], source_label: "示範國際新聞", cited: false },
+  { news_id: "N-11-15", date: "2026-11-22", title: "台灣 10 月出口年增 18%，連 8 個月正成長", body: "電子零組件與資通產品出口創同期新高，示範主計機關上修全年成長率。", topics: ["出口"], assets: ["tw_equity"], source_label: "示範經濟日報", cited: false },
   { news_id: "N-11-21", date: "2026-11-26", title: "公債殖利率月線大跌，投資等級債吸引資金", body: "10 年期示範公債殖利率本月下滑約 35bp，投資等級債基金單週淨流入創今年新高。", topics: ["利率"], assets: ["ig_bond", "gov_bond"], source_label: "示範投資週刊", cited: false },
   { news_id: "N-11-27", date: "2026-11-28", title: "美元指數月線走弱，新台幣小幅升值", body: "降息預期升溫使美元走弱，新台幣兌美元本月小幅升值。", topics: ["匯率"], assets: ["usd"], source_label: "示範財經社", cited: false },
 ];
@@ -113,9 +113,9 @@ const CHARTS: ChartSpec[] = [
 ];
 
 const HV_BASE: [HouseViewRow["asset"], string, Stance, string][] = [
-  ["tw_eq", "台股", "overweight", "出口連續成長，獲利上修"],
-  ["us_eq", "美股", "neutral", "評價偏高，等待財報確認"],
-  ["em_eq", "新興股", "neutral", "基本面分歧"],
+  ["tw_equity", "台股", "overweight", "出口連續成長，獲利上修"],
+  ["us_equity", "美股", "neutral", "評價偏高，等待財報確認"],
+  ["em_equity", "新興股", "neutral", "基本面分歧"],
   ["ig_bond", "投資等級債", "neutral", "利率高檔震盪"],
   ["hy_bond", "非投資等級債", "neutral", "利差已窄"],
   ["usd", "美元", "neutral", "利差支撐與降息預期拉鋸"],
@@ -123,9 +123,9 @@ const HV_BASE: [HouseViewRow["asset"], string, Stance, string][] = [
 function houseView(emEvidence: string[]): HouseViewRow[] {
   return HV_BASE.map(([asset, name, prev, prev_reason]) => {
     const row: HouseViewRow = { asset, name, prev, prev_reason, stance: prev, reason: "維持上月看法", evidence: [], changed: false, ok: true, problem: "", edited_by: "agent" };
-    if (asset === "tw_eq") Object.assign(row, { reason: "出口動能延續", evidence: ["MC-03", "N-11-15"] });
+    if (asset === "tw_equity") Object.assign(row, { reason: "出口動能延續", evidence: ["MC-03", "N-11-15"] });
     if (asset === "ig_bond") Object.assign(row, { stance: "overweight", reason: "降息預期升溫、殖利率下滑，鎖住票息的時機", evidence: ["MC-02", "N-11-02", "D-GL_IG-1M"], changed: true });
-    if (asset === "em_eq") Object.assign(row, { stance: "underweight", reason: "資金連續流出、貨幣走弱", evidence: emEvidence, changed: true });
+    if (asset === "em_equity") Object.assign(row, { stance: "underweight", reason: "資金連續流出、貨幣走弱", evidence: emEvidence, changed: true });
     if (row.changed && row.evidence.length < 2) Object.assign(row, { ok: false, problem: `證據 ${row.evidence.length} 個，觀點變更至少要 2 個（R-RS06）` });
     return row;
   });
@@ -133,9 +133,10 @@ function houseView(emEvidence: string[]): HouseViewRow[] {
 
 // ---------- 段落（write_report_section） ----------
 const FORECAST = "美股科技指數年底可望上看新高，";
+const KEYS: Record<number, string> = { 1: "highlights", 2: "market_review", 3: "macro_events", 4: "moves", 5: "house_view", 6: "risk_scenarios", 7: "talking_points", 90: "appendix" };
 function sections(fixed: boolean): RsSection[] {
   const S = (no: number, title: string, rest: Partial<RsSection>): RsSection => ({
-    section_id: String(no).padStart(2, "0"), no, title, cite_id: `RS-2026-11-${String(no).padStart(2, "0")}`, advisor_only: false,
+    section_id: String(no).padStart(2, "0"), no, key: KEYS[no] ?? "", title, cite_id: `RS-2026-11-${String(no).padStart(2, "0")}`, advisor_only: false,
     facts: [], view: "", chart_ids: [], table: null, updated_by: "agent", problems: [], ...rest,
   });
   return [
@@ -251,7 +252,7 @@ function prevReport(): ResearchReport {
   const r = blank("RS-2026-10", "2026 年 10 月市場月報", "2026-10-31");
   return Object.assign(r, {
     status: "published", status_label: "已發布", locked: true,
-    sections: [{ section_id: "01", no: 1, title: "一頁重點", cite_id: "RS-2026-10-01", advisor_only: false, facts: [{ text: "（上月月報，示範用摘要）", sources: [] }], view: "維持股優於債的配置。", chart_ids: [], table: null, updated_by: "agent", problems: [] }],
+    sections: [{ section_id: "01", no: 1, key: "highlights", title: "一頁重點", cite_id: "RS-2026-10-01", advisor_only: false, facts: [{ text: "（上月月報，示範用摘要）", sources: [] }], view: "維持股優於債的配置。", chart_ids: [], table: null, updated_by: "agent", problems: [] }],
     publish: { requested_by: "江研究", requested_at: "2026-11-05T10:00:00", pending_action: null, published_by: "孫主管", published_at: "2026-11-05T15:20:00", kb_doc_id: "RS-2026-10" },
     gates: { block_count: 0, high_open: 0, compliance_ok: true, can_publish: false, reasons: [] },
   });
@@ -433,7 +434,7 @@ export const mockApi: ResearchApi = {
       updated();
       await sleep(900);
       onEvent({ type: "thought", text: "第 2 段有價位預測，刪掉；新興股補資金流向與新興債報酬兩個證據。" });
-      await tool("propose_house_view", { asset: "em_eq", evidence: ["N-11-09", "N-11-12", "D-EM_BOND-1M"] }, "新興股證據補到 3 個");
+      await tool("propose_house_view", { asset: "em_equity", evidence: ["N-11-09", "N-11-12", "D-EM_BOND-1M"] }, "新興股證據補到 3 個");
       r.house_view = houseView(["N-11-09", "N-11-12", "D-EM_BOND-1M"]);
       onEvent({ type: "house_view_updated", report_id: r.report_id, house_view: clone(r.house_view) });
       const fixed = sections(true);

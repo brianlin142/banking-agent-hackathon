@@ -87,7 +87,7 @@ function Section({ s, report, editable, busy, focused, onSaveView, onRewrite }: 
     <section ref={ref} className={`rs-sec${focused ? " rs-sec-focus" : ""}${blocks.length ? " rs-sec-block" : ""}`} id={`rs-sec-${s.section_id}`}>
       <header className="rs-sec-head">
         <h3>
-          {s.no < 90 ? `${s.no}. ` : ""}{s.title}
+          {s.key !== "appendix" && s.key !== "cover" ? `${s.no}. ` : ""}{s.title}
           {s.advisor_only && <span className="rs-tag">只在理專版</span>}
           {s.updated_by === "researcher" && <span className="rs-tag rs-tag-human">研究員改過</span>}
           {blocks.map((p) => <span key={p.rule_id} className="sev sev-block" title={p.message}>{p.rule_id}</span>)}
@@ -101,7 +101,7 @@ function Section({ s, report, editable, busy, focused, onSaveView, onRewrite }: 
       </header>
       {mode === "rewrite" && <RewriteBox busy={busy} onGo={(t) => { onRewrite(t); setMode(""); }} onCancel={() => setMode("")} />}
       {s.table && (
-        <details className="rs-sec-table" open={s.section_id !== "02"}>
+        <details className="rs-sec-table" open={s.key !== "market_review"}>
           <summary>表格（程式計算）</summary>
           <table className="rs-table">
             <thead><tr>{s.table.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
@@ -126,7 +126,7 @@ function Section({ s, report, editable, busy, focused, onSaveView, onRewrite }: 
       )}
       {(s.view || mode === "edit") && (
         <div className="rs-block rs-view">
-          <span className="rs-block-label">{s.section_id === "07" ? "面談重點" : s.section_id === "90" ? "聲明" : "研究員觀點"}</span>
+          <span className="rs-block-label">{s.key === "talking_points" ? "面談重點" : s.key === "appendix" ? "聲明" : "研究員觀點"}</span>
           {mode === "edit" ? (
             <div className="rs-edit">
               <textarea rows={Math.max(3, draft.split("\n").length + 1)} value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} />
