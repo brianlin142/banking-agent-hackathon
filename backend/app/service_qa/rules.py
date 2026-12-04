@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ..bank.store import BankError
 from .masking import mask_text
 from .types import RISK_LABEL, QAFinding, RiskDetail, RuleResult, mmss
 
@@ -15,7 +16,7 @@ TIME_TOLERANCE = 2.0     # 秒：AI 給的時間點在該句 start-2 ～ end+2 �
 MIN_QUOTE_LEN = 4
 
 
-class QAError(ValueError):
+class QAError(BankError):
     """品檢的業務錯誤（找不到通話、原句對不上…），訊息回給 Agent 或 API。"""
 
 
@@ -236,7 +237,7 @@ def compute_score(rules: list[RuleResult]) -> int:
 def compute_risk(segments: list[dict], roles: dict[str, str], sentiment_points: list[dict],
                  findings: list[QAFinding], policy: dict) -> RiskDetail:
     cfg = policy["complaint"]
-    negative = sum(1 for p in sentiment_points if p.get("negative"))
+    negative = sum(1 for p in sentiment_points if p.get("is_negative"))
     customer_text = "".join(s["text"] for s in segments if role_of(s, roles) == "客戶")
     keywords = [k for k in cfg["keywords"] if k in customer_text]
     unresolved = any(f.category == "unresolved" for f in findings)

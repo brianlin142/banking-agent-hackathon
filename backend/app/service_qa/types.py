@@ -161,12 +161,12 @@ class Escalation:
 class Sentiment:
     service: str                 # Comprehend
     mode: str                    # mock／aws
-    points: list[dict] = field(default_factory=list)   # {seg_id, start, label, negative, scores, value(-1~1)}
+    points: list[dict] = field(default_factory=list)   # {seg_id, start, label, negative(負面分數 0～1), is_negative, value(-1～1)}
     fallback: str = ""
 
     @property
     def negative_count(self) -> int:
-        return sum(1 for p in self.points if p.get("negative"))
+        return sum(1 for p in self.points if p.get("is_negative"))
 
     def public(self) -> dict:
         return {"service": self.service, "mode": self.mode, "points": [dict(p) for p in self.points],
@@ -236,7 +236,10 @@ class CallQA:
                 "rules": [r.public() for r in self.rules], "findings": [f.public() for f in self.findings],
                 "unverified": [dict(u) for u in self.unverified],
                 "risk_detail": self.risk.public() if self.risk else None,
-                "coaching": self.coaching.public() if self.coaching else None,
+                "coaching": self.coaching.public() if self.coaching else
+                {"call_id": self.call_id, "agent_id": self.agent_id, "agent_name": self.agent_name, "status": "none",
+                 "items": [], "note": "", "drafted_by": "", "edited_by_human": False, "updated_at": "",
+                 "sent_at": "", "sent_by": ""},
                 "session_id": self.session_id, "scored_at": self.scored_at}
 
 
