@@ -5,6 +5,8 @@
   {"user_id": "S001", "name": "高主管（虛構）", "role": "wealth_supervisor", "perm": "member", "email": "supervisor@workbench.demo", "avatar_color": "#8A1C1C"},
   {"user_id": "RM01", "name": "陳經理（虛構）", "role": "rm", "perm": "member", "email": "rm@workbench.demo", "avatar_color": "#2F5D8A"},
   {"user_id": "CR01", "name": "林審查（虛構）", "role": "credit_reviewer", "perm": "member", "email": "reviewer@workbench.demo", "avatar_color": "#3F6B4E"},
+  {"user_id": "CP01", "name": "吳法遵（虛構）", "role": "compliance_officer", "perm": "member", "email": "compliance@workbench.demo", "avatar_color": "#6B4E9B"},
+  {"user_id": "CP02", "name": "許主管（虛構）", "role": "compliance_head", "perm": "member", "email": "compliance-head@workbench.demo", "avatar_color": "#8A1C1C"},
   {"user_id": "ADM01", "name": "系統管理員（虛構）", "role": "admin", "perm": "admin", "email": "admin@workbench.demo", "avatar_color": "#4A4A4A"}
  ]
 }

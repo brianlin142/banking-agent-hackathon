@@ -5,7 +5,7 @@ import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import type { HomeData, HomeSearchResult, ModuleId, Poster, PosterBar } from "../auth/types";
 import { href, navigate, type RouteName } from "../router";
-import { IconAccount, IconAdmin, IconArrow, IconCredit, IconKb, IconLock, IconProposal, IconSearch } from "./Icons";
+import { IconAccount, IconAdmin, IconArrow, IconCredit, IconKb, IconLock, IconProposal, IconSearch, IconCompliance } from "./Icons";
 import { goLink, MODULE_NEED } from "./nav";
 
 const AUTO_MS = 8000; // 8 秒自動換頁（工程預設）
@@ -19,6 +19,7 @@ function greeting(d = new Date()): string {
 const FEATURES: { route: RouteName; module: ModuleId; label: string; icon: ReactNode; adminOnly?: boolean }[] = [
   { route: "wealth", module: "wealth", label: "財管建議書", icon: <IconProposal /> },
   { route: "credit", module: "credit", label: "授信報告", icon: <IconCredit /> },
+  { route: "compliance", module: "compliance", label: "法遵檢核", icon: <IconCompliance /> },
   { route: "kb", module: "kb", label: "知識庫", icon: <IconKb /> },
   { route: "account", module: "account", label: "個人帳戶", icon: <IconAccount /> },
   { route: "admin_users", module: "admin", label: "帳號管理", icon: <IconAdmin />, adminOnly: true },

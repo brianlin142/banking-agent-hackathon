@@ -5,6 +5,7 @@ import type { ModuleId } from "../auth/types";
 export const MODULE_NEED: Record<ModuleId, string> = {
   wealth: "理專或財管主管",
   credit: "企金 RM 或審查部",
+  compliance: "法遵專員或法遵主管",
   kb: "行員",
   account: "行員",
   admin: "系統管理員",

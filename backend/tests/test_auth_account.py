@@ -103,7 +103,7 @@ def test_T_HN_064_admin_api_forbidden_for_members(anon_client):
 
 def test_T_HN_064_admin_manages_users(client, anon_client):
     rows = client.get("/api/admin/users").json()
-    assert [r["user_id"] for r in rows] == ["A001", "S001", "RM01", "CR01", "ADM01"]
+    assert [r["user_id"] for r in rows] == ["A001", "S001", "RM01", "CR01", "CP01", "CP02", "ADM01"]
     assert all("pw" not in r and r["default_password"] is True and "last_login" in r for r in rows)
 
     # 改角色 → 那個人重新登入後是新角色
@@ -190,7 +190,7 @@ def test_T_HN_067_seed_when_file_missing(anon_client):
     demo = json.loads((store.DEMO_ACCOUNTS).read_text(encoding="utf-8"))["items"]
     assert "pw" not in json.dumps(demo) and "scrypt" not in json.dumps(demo)   # 進 git 的檔不含密碼
     saved = json.loads(path.read_text(encoding="utf-8"))["items"]
-    assert [u["user_id"] for u in saved] == [d["user_id"] for d in demo] == ["A001", "S001", "RM01", "CR01", "ADM01"]
+    assert [u["user_id"] for u in saved] == [d["user_id"] for d in demo] == ["A001", "S001", "RM01", "CR01", "CP01", "CP02", "ADM01"]
     assert all(u["pw"].startswith("scrypt$") and u["pw_changed_at"] is None and u["logins"] == [] for u in saved)
     for d in demo:
         assert login(anon_client, d["email"], DEFAULT_PASSWORD).status_code == 200

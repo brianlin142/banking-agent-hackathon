@@ -102,3 +102,13 @@ export function IconSearch({ size = 20 }: { size?: number }) {
     </svg>
   );
 }
+
+/** 法遵檢核：盾牌＋打勾 */
+export function IconCompliance(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M24 6 39 12v11c0 9.5-6.4 16.4-15 19-8.6-2.6-15-9.5-15-19V12z" />
+      <path d="m17 24 5 5 9-10" />
+    </Svg>
+  );
+}

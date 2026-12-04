@@ -17,10 +17,12 @@ export const ROLES: Record<Role, RoleInfo> = {
   rm: { name: "企金 RM", dept: "企業金融部", short: "企金RM", color: "#6B4E9B" },
   credit_reviewer: { name: "審查部", dept: "授信審查部", short: "審查部", color: "#8A1C1C" },
   admin: { name: "系統管理員", dept: "資訊處", short: "管理員", color: "#4A4A4A" },
+  compliance_officer: { name: "法遵專員", dept: "法令遵循處", short: "法遵專員", color: "#6B4E9B" },
+  compliance_head: { name: "法遵主管", dept: "法令遵循處", short: "法遵主管", color: "#8A1C1C" },
 };
 
 /** 下拉與列表的固定順序 */
-export const ROLE_ORDER: Role[] = ["advisor", "wealth_supervisor", "rm", "credit_reviewer", "admin"];
+export const ROLE_ORDER: Role[] = ["advisor", "wealth_supervisor", "rm", "credit_reviewer", "compliance_officer", "compliance_head", "admin"];
 
 export const PERM_NAME: Record<Perm, string> = { admin: "管理員", member: "一般" };
 export const PERM_ORDER: Perm[] = ["admin", "member"];
@@ -29,6 +31,7 @@ export const PERM_ORDER: Perm[] = ["admin", "member"];
 export const MODULE_NAME: Record<ModuleId, string> = {
   wealth: "財管建議書",
   credit: "授信報告",
+  compliance: "法遵檢核",
   kb: "知識庫",
   account: "個人帳戶",
   admin: "帳號管理",
@@ -42,6 +45,8 @@ export const DEMO_ACCOUNTS: { role: Role; email: string }[] = [
   { role: "wealth_supervisor", email: "supervisor@workbench.demo" },
   { role: "rm", email: "rm@workbench.demo" },
   { role: "credit_reviewer", email: "reviewer@workbench.demo" },
+  { role: "compliance_officer", email: "compliance@workbench.demo" },
+  { role: "compliance_head", email: "compliance-head@workbench.demo" },
   { role: "admin", email: "admin@workbench.demo" },
 ];
 

@@ -1,8 +1,8 @@
 // 介面約定（README 14.3、14.5）：子代理只能「加」欄位，不能改名或刪除。
 
-export type Role = "advisor" | "wealth_supervisor" | "rm" | "credit_reviewer" | "admin";
+export type Role = "advisor" | "wealth_supervisor" | "rm" | "credit_reviewer" | "admin" | "compliance_officer" | "compliance_head";
 export type Perm = "admin" | "member";
-export type ModuleId = "wealth" | "credit" | "kb" | "account" | "admin" | "retail";
+export type ModuleId = "wealth" | "credit" | "compliance" | "kb" | "account" | "admin" | "retail";
 
 /** 名冊（GET /api/users）：不含 Email */
 export interface UserBrief {

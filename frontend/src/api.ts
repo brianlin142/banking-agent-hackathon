@@ -17,6 +17,7 @@ import type {
   WealthClient,
   Workflow,
 } from "./types";
+import type { Notice, RegUpdate, ReviewCase, VersionDiff } from "./compliance/types";
 import type { AdminUserRow, AuthAuditEntry, HomeData, HomeSearchResult, LoginRecord, LoginResult, Me, User, UserBrief } from "./auth/types";
 
 // ---- F-84：token（記住我＝localStorage，否則 sessionStorage；不用 cookie）----
@@ -159,6 +160,43 @@ export const api = {
     authFetch(`/api/admin/users/${encodeURIComponent(userId)}/reset-password`, { method: "POST" }).then((r) => json<AdminUserRow>(r)),
   adminAudit: () => authFetch("/api/admin/audit").then((r) => json<AuthAuditEntry[]>(r)),
   home: () => authFetch("/api/home").then((r) => json<HomeData>(r)),
+  // ---- 流程 C 法遵檢核（README 15.8.2）；「AI 初審」「分析衝擊」用 streamEvents(url, {}, onEvent) ----
+  cpCases: () => authFetch("/api/compliance/reviews").then((r) => json<ReviewCase[]>(r)),
+  cpCase: (caseId: string) => authFetch(`/api/compliance/reviews/${encodeURIComponent(caseId)}`).then((r) => json<ReviewCase>(r)),
+  cpCreate: (body: { title: string; submitter_dept: string; purpose: string; doc_type?: string; file_id?: string; text?: string }) =>
+    authFetch("/api/compliance/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) =>
+      json<ReviewCase>(r),
+    ),
+  cpRunUrl: (caseId: string) => `/api/compliance/reviews/${encodeURIComponent(caseId)}/run`,
+  cpDecide: (caseId: string, findingId: string, body: { decision: "accept" | "edit" | "reject" | "pending"; text?: string; reason?: string }) =>
+    authFetch(`/api/compliance/reviews/${encodeURIComponent(caseId)}/findings/${encodeURIComponent(findingId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => json<ReviewCase>(r)),
+  cpRevise: (caseId: string) =>
+    authFetch(`/api/compliance/reviews/${encodeURIComponent(caseId)}/revise`, { method: "POST" }).then((r) => json<ReviewCase>(r)),
+  /** 選結論、寫意見後送主管核決：回 NDJSON（確認卡 submit_opinion），用 streamEvents */
+  cpSubmitUrl: (caseId: string) => `/api/compliance/reviews/${encodeURIComponent(caseId)}/submit`,
+  cpDiff: (caseId: string, from: number, to: number) =>
+    authFetch(`/api/compliance/reviews/${encodeURIComponent(caseId)}/diff?from=${from}&to=${to}`).then((r) => json<VersionDiff>(r)),
+  cpRegs: () => authFetch("/api/compliance/reg-updates").then((r) => json<RegUpdate[]>(r)),
+  cpReg: (regId: string) => authFetch(`/api/compliance/reg-updates/${encodeURIComponent(regId)}`).then((r) => json<RegUpdate>(r)),
+  cpAddReg: (body: { source: string; title: string; full_text?: string; file_id?: string; date?: string }) =>
+    authFetch("/api/compliance/reg-updates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) =>
+      json<RegUpdate>(r),
+    ),
+  cpRegRunUrl: (regId: string) => `/api/compliance/reg-updates/${encodeURIComponent(regId)}/run`,
+  cpPatchObligation: (regId: string, obId: string, body: { coverage?: string; owner_dept?: string; amendment?: Record<string, string> }) =>
+    authFetch(`/api/compliance/reg-updates/${encodeURIComponent(regId)}/obligations/${encodeURIComponent(obId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => json<RegUpdate>(r)),
+  /** 產生通報單：回 NDJSON（確認卡 create_notice），用 streamEvents */
+  cpNoticeUrl: (regId: string) => `/api/compliance/reg-updates/${encodeURIComponent(regId)}/notice`,
+  cpNotices: () => authFetch("/api/compliance/notices").then((r) => json<Notice[]>(r)),
+  /** 「問 AI」抽屜：跟 /api/chat 一樣，session_id 用案件的 session（沒有就先 run） */
   homeSearch: (q: string) => authFetch(`/api/home/search?q=${encodeURIComponent(q)}`).then((r) => json<HomeSearchResult>(r)),
 };
 

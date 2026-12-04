@@ -21,8 +21,13 @@ EXPECTED = {
     "RM01": ("rm@workbench.demo", "rm", "member", "企金 RM", "企業金融部", ["credit", "kb", "account"], "advisor"),
     "CR01": ("reviewer@workbench.demo", "credit_reviewer", "member", "審查部", "授信審查部",
              ["credit", "kb", "account"], "supervisor"),
+    # 流程 C 法遵檢核（README 第 15 節）
+    "CP01": ("compliance@workbench.demo", "compliance_officer", "member", "法遵專員", "法令遵循處",
+             ["compliance", "kb", "account"], "advisor"),
+    "CP02": ("compliance-head@workbench.demo", "compliance_head", "member", "法遵主管", "法令遵循處",
+             ["compliance", "kb", "account"], "supervisor"),
     "ADM01": ("admin@workbench.demo", "admin", "admin", "系統管理員", "資訊處",
-              ["wealth", "credit", "kb", "account", "admin", "retail"], "advisor"),
+              ["wealth", "credit", "compliance", "kb", "account", "admin", "retail"], "advisor"),
 }
 
 

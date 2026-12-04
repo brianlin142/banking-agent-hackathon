@@ -15,9 +15,12 @@ ROLES: dict[str, dict] = {
     "rm": {"name": "企金 RM", "dept": "企業金融部"},
     "credit_reviewer": {"name": "審查部", "dept": "授信審查部"},
     "admin": {"name": "系統管理員", "dept": "資訊處"},
+    # 流程 C 法遵檢核（README 第 15 節）
+    "compliance_officer": {"name": "法遵專員", "dept": "法令遵循處"},
+    "compliance_head": {"name": "法遵主管", "dept": "法令遵循處"},
 }
 
-ALL_MODULES = ("wealth", "credit", "kb", "account", "admin", "retail")
+ALL_MODULES = ("wealth", "credit", "compliance", "kb", "account", "admin", "retail")
 
 ROLE_MODULES: dict[str, tuple[str, ...]] = {
     "advisor": ("wealth", "kb", "account"),
@@ -25,6 +28,8 @@ ROLE_MODULES: dict[str, tuple[str, ...]] = {
     "rm": ("credit", "kb", "account"),
     "credit_reviewer": ("credit", "kb", "account"),
     "admin": ALL_MODULES,
+    "compliance_officer": ("compliance", "kb", "account"),
+    "compliance_head": ("compliance", "kb", "account"),
 }
 
 MODULE_WORKFLOW: dict[str, str] = {
@@ -33,12 +38,19 @@ MODULE_WORKFLOW: dict[str, str] = {
     "retail": "retail_demo",
 }
 
+# 一個模組有多個流程時（流程 C：C1 文件審查、C2 法規異動）
+MODULE_WORKFLOWS_EXTRA: dict[str, tuple[str, ...]] = {
+    "compliance": ("compliance_review", "reg_change"),
+}
+
 ROLE_VIEW: dict[str, str] = {
     "advisor": "advisor",
     "wealth_supervisor": "supervisor",
     "rm": "advisor",
     "credit_reviewer": "supervisor",
     "admin": "advisor",
+    "compliance_officer": "advisor",     # 審查人
+    "compliance_head": "supervisor",     # 核決人
 }
 
 ROLE_POSTERS: dict[str, tuple[str, str, str]] = {
@@ -47,6 +59,8 @@ ROLE_POSTERS: dict[str, tuple[str, str, str]] = {
     "rm": ("my_cases", "flags", "latest_rules"),
     "credit_reviewer": ("credit_queue", "flags", "latest_rules"),
     "admin": ("system", "review_queue", "credit_queue"),
+    "compliance_officer": ("review_queue_cp", "reg_updates", "latest_rules"),
+    "compliance_head": ("opinion_pending", "reg_updates", "latest_rules"),
 }
 
 PERMS = ("admin", "member")
@@ -54,6 +68,8 @@ PERMS = ("admin", "member")
 # 角色限定的 API（鐵律 17：權限在後端檢查）
 WEALTH_REVIEW_ROLES = ("wealth_supervisor", "admin")   # /api/review/queue、POST /api/proposals/{id}/review
 CREDIT_DECISION_ROLES = ("credit_reviewer", "admin")   # POST /api/credit/reports/{id}/decision
+COMPLIANCE_ROLES = ("compliance_officer", "compliance_head", "admin")   # /api/compliance/*（送審除外）
+COMPLIANCE_SIGN_ROLES = ("compliance_head", "admin")   # submit_opinion、create_notice 的確認（鐵律 20）
 
 
 def role_name(role: str) -> str:
@@ -65,4 +81,9 @@ def modules_for(role: str) -> list[str]:
 
 
 def workflows_for(role: str) -> list[str]:
-    return [MODULE_WORKFLOW[m] for m in modules_for(role) if m in MODULE_WORKFLOW]
+    out: list[str] = []
+    for m in modules_for(role):
+        if m in MODULE_WORKFLOW:
+            out.append(MODULE_WORKFLOW[m])
+        out.extend(MODULE_WORKFLOWS_EXTRA.get(m, ()))
+    return out
