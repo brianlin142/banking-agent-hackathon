@@ -426,6 +426,17 @@ def _sqa(name: str):
 
 
 POSTERS.update({"callbacks": _sqa("poster_callbacks"), "qa_summary": _sqa("poster_qa_summary")})
+
+
+# 流程 E 投研報告（README 第 17 節）：海報由 api_research 用程式算
+def _rs(key: str):
+    def call(user: dict, ctx: dict) -> dict:
+        from . import api_research
+        return api_research.home_posters(user)[key]
+    return call
+
+
+POSTERS.update({k: _rs(k) for k in ("market_moves", "report_status", "report_pending")})
 try:
     from .api_service_qa import POSTER_FALLBACK as _SQA_FALLBACK
     POSTER_FALLBACK.update(_SQA_FALLBACK)
@@ -639,6 +650,11 @@ def build_home(user: dict, *, wealth=None, credit=None, proposals: list | None =
 
     notices = [{"doc_id": d.doc_id, "title": d.title, "effective_date": d.effective_date}
                for d in ctx["role_docs"][:MAX_NOTICES]]
+    # 流程 E：已發布的月報加進最新公告（所有角色都看得到，README 17.9），照生效日新到舊
+    from . import api_research
+    reports = [{k: r[k] for k in ("doc_id", "title", "effective_date")} for r in _safe(api_research.announcements, [])]
+    merged = reports + [n for n in notices if n["doc_id"] not in {r["doc_id"] for r in reports}]
+    notices = sorted(merged, key=lambda n: str(n.get("effective_date") or ""), reverse=True)[:MAX_NOTICES]  # 同一天時月報在前（穩定排序）
     return {"greeting_name": user.get("name") or role_name(role), "role": role, "posters": posters,
             "todos": (_safe(lambda: _todos(user, ctx), []) + _safe(lambda: _compliance_todos(user, ctx), []))[:MAX_TODOS],
             "notices": notices}

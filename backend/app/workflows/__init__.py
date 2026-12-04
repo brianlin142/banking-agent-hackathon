@@ -43,7 +43,8 @@ def _registry() -> dict[str, Workflow]:
     from .compliance_review import WORKFLOW as compliance_review   # 流程 C1（README 第 15 節）
     from .reg_change import WORKFLOW as reg_change                 # 流程 C2
     from .service_qa import WORKFLOW as service_qa                 # 流程 F（README 第 18 節）
-    return {w.workflow_id: w for w in (retail, wealth, credit, compliance_review, reg_change, service_qa)}
+    from .research_report import WORKFLOW as research               # 流程 E（README 第 17 節）
+    return {w.workflow_id: w for w in (retail, wealth, credit, compliance_review, reg_change, service_qa, research)}
 
 
 WORKFLOWS = _registry()

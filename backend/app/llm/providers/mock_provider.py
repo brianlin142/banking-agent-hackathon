@@ -229,6 +229,10 @@ class MockProvider:
     model = "mock-script-v1"
 
     def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
+        from .mock_research import dispatch as research_dispatch  # 流程 E（F-174）：撰寫與 AI 審稿員
+        r = research_dispatch(system, messages, tools)
+        if r is not None:
+            return r
         if not tools and "【法遵擷取】" in (system or ""):  # 流程 C 看圖擷取文字（F-103）：回 fixture（離線）
             from .mock_compliance import vision_reply
             return vision_reply(messages)

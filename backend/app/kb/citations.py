@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-CITATION_ID = re.compile(r"KB-[A-Z]+-[A-Z]*\d{2,3}-\d{2}")
+CITATION_ID = re.compile(r"KB-[A-Z]+-[A-Z]*\d{2,3}-\d{2}|RS-\d{4}-\d{2}-\d{2}")  # RS-：流程 E 已發布月報的段落
 _BRACKET = re.compile(r"\[([^\[\]]*?)\]")
 
 

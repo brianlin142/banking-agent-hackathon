@@ -16,6 +16,7 @@ from .api_cloud import clear_uploads, router as cloud_router
 from .api_home import router as home_router
 from .api_compliance import router as compliance_router
 from .api_service_qa import router as service_qa_router
+from .api_research import router as research_router
 from .api_credit import router as credit_router
 from .auth.deps import ensure_workflow, request_actor, require_login, require_roles
 from .auth.roles import WEALTH_REVIEW_ROLES
@@ -44,6 +45,7 @@ app.include_router(credit_router)  # 流程 A 授信報告 API（F-50～F-70）
 app.include_router(home_router)  # 首頁 API（F-89）
 app.include_router(compliance_router)  # 流程 C 法遵檢核 API（F-100～F-116）
 app.include_router(service_qa_router)  # 流程 F 客服品質 API（F-190～F-198）
+app.include_router(research_router)  # 流程 E 投研報告 API（F-160～F-174）
 
 
 class SessionIn(BaseModel):
@@ -117,6 +119,8 @@ def workflows() -> list[dict]:
 
 
 def _check_customer(workflow_id: str, customer_id: str) -> None:
+    if workflow_id == "research_report":  # 流程 E：customer_id 放報告編號，不是客戶
+        return
     if workflow_id == "credit_memo":  # 流程 A：customer_id 放案號（CR-001…）
         from .credit.store import CreditError, get_credit_store
         try:
@@ -372,6 +376,8 @@ def reset() -> dict:
     reset_compliance()  # 流程 C 的案件、版本、法規分析回到初始
     from .api_service_qa import reset as reset_sqa
     reset_sqa()  # 流程 F 的品檢結果回到初始
+    from .api_research import reset as reset_research
+    reset_research()  # 流程 E 的報告回到初始、執行時加入知識庫的月報移除
     return {"status": "reset", "as_of": store.as_of.isoformat()}
 
 

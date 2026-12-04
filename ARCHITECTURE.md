@@ -124,6 +124,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/api_home.py` | 首頁 API（F-89） | `router`：`GET /api/home`（呼叫 `home.build_home()`）、`GET /api/home/search?q=`（F-93，沿用 `kb.search` 的 BM25＋代碼比對、不經模型，回段落摘要最多 8 筆；找不到回 `not_found`）；使用者從 `request.state.user`（全站驗證放的）讀，沒有就 401 |
 | `backend/app/api_compliance.py` | 法遵 API（F-100～F-116、F-122） | 前綴 `/api/compliance`：`GET/POST /reviews`（送審登入就可以＝共用法遵關卡 F-122）、`GET /reviews/{id}`、`/file`（原檔）、`/audit`、`POST /run`（NDJSON，建 session 寫回 `case.session_id`）、`PATCH /findings/{fid}`（不採納要理由 400、鎖定 409）、`POST /revise`（新版本＋`run_all_rules` 重檢）、`GET /diff`、`POST /submit`（NDJSON 確認卡；結論跟建議不同要意見；待核決可再送）、`GET/POST /reg-updates`、`GET /reg-updates/{id}`、`POST /run`、`PATCH /obligations/{ob}`、`POST /notice`（NDJSON）、`GET /notices`；其餘 `require_roles(*COMPLIANCE_ROLES)`；`check_action_role()`（`main.decide` 呼叫，法遵專員確認簽署 → 403）、`reset()`、首頁海報函式 |
 | `backend/app/api_service_qa.py` | 客服品質 API（F-190～F-198） | 前綴 `/api/service-qa`：`GET /calls`（清單＋批次摘要＋session_id）、`GET /calls/{id}`、`POST /batch/run`（NDJSON）、`PATCH /calls/{id}/coaching`、`POST /calls/{id}/coaching/send`（NDJSON 確認卡）、`POST /calls/{id}/escalate`；`SERVICE_QA_ROLES`；`check_action_role()`（`main.decide` 呼叫）、`reset()`、首頁海報 `poster_callbacks`、`poster_qa_summary`、`home_todos()` |
+| `backend/app/api_research.py` | 投研 API（F-160～F-172） | 前綴 `/api/research`，限 `RESEARCH_ROLES`：`GET/POST /reports`、`GET /reports/{id}`、`/data`、`POST /draft`、`/chat`、`/publish`（NDJSON）、`/publish/decision`（研究主管）、`PATCH /sections/{sid}`、`PUT /house-view`、`POST /check`、`/review`、`/review/{q}/answer`、`/client`、`/compliance/sync`、`GET /audit`；`reset()`（含移除執行時加入的月報）、`home_posters()`、`announcements()` |
 | `backend/app/home.py` | 首頁資料（F-89，鐵律 19） | `build_home(user, *, wealth, credit, proposals, kb_docs, accounts, tool_count, system, today)`：**只用程式從資料算、不呼叫模型**。海報 8 種（`my_clients`、`proposals`、`review_queue`、`my_cases`、`flags`、`credit_queue`、`latest_rules`、`system`），依 `roles.ROLE_POSTERS` 取 3 張；日期用資料的 `as_of`（今日登入人數例外，用真實日期）；算不出東西時那張改「目前沒有…」、num 0；待辦依角色最多 5 筆；公告依角色（知識庫 `audience`）取生效日最新 5 份；每塊都包 try，壞一塊不影響整頁 |
 | `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`（含 `data_dir`、`kb_dir`、`static_dir`）；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
 | `backend/app/auth/` | 帳號系統（F-82～F-88，README 第 14 節） | 見下方 backend/app/auth/ |
@@ -241,8 +242,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/kb/text.py` | 正規化與斷詞 | `normalize()`（NFKC、小寫）；`normalize_code()`（再轉大寫、去空白與各種破折號）；`tokenize(text, drop_stop)`：中文字二字組＋英數字詞，`drop_stop=True` 時去掉含虛詞（`FUNCTION_CHARS`）的二字組與 `STOP_BIGRAMS`（全被去掉就退回不去）；`extract_codes()` 取出 4 碼以上、含字母或數字的代碼；`STOP_BIGRAMS` 含「示範」「範銀」「銀行」 |
 | `backend/app/kb/index.py` | 索引 | `BM25Index`（k1=1.5、b=0.75；`search(terms, allowed, limit)`；`idf()`、`df`）；`CodeIndex`（正規化後的代碼 → 段落，精確比對；代碼就是文件本身編號的段落排前面） |
 | `backend/app/kb/rrf.py` | 融合 | `rrf_scores`、`rrf_fuse`（`RRF_K=60`），抄自 ballast 的 `backend/app/rag/rrf.py`，型別改成 str |
-| `backend/app/kb/search.py` | 檢索（F-11） | `KnowledgeBase.from_dirs(*dirs)`；`search(query, category, audience)`：BM25 取 `BM25_TOP=20`＋代碼比對取 `CODE_TOP=10` → RRF → 前 `TOP_K=5`；category／audience 不是已知值就忽略不篩。找不到判斷：有代碼命中，或 BM25 有結果且查詢詞的 idf 加權覆蓋率 ≥ `NOT_FOUND_COVERAGE=0.5`（校準見註解）。`get_kb()`（快取）、`set_kb()`（測試換知識庫）、`search()`；回傳 `SearchResult`（found、passages、coverage、各路命中） |
-| `backend/app/kb/citations.py` | 引用檢查（F-14） | `find_citations(text)`：只認方括號內的 `KB-[A-Z]+-[A-Z]*\d{2,3}-\d{2}`，去重保序；`validate_citations(text, known)` → `[{id, valid, passage}]`，`known` 是這一輪搜到的段落 |
+| `backend/app/kb/search.py` | 檢索（F-11） | `KnowledgeBase.from_dirs(*dirs)`；`search(query, category, audience)`：BM25 取 `BM25_TOP=20`＋代碼比對取 `CODE_TOP=10` → RRF → 前 `TOP_K=5`；category／audience 不是已知值就忽略不篩。找不到判斷：有代碼命中，或 BM25 有結果且查詢詞的 idf 加權覆蓋率 ≥ `NOT_FOUND_COVERAGE=0.5`（校準見註解）。`get_kb()`（快取）、`set_kb()`（測試換知識庫）、`search()`；回傳 `SearchResult`（found、passages、coverage、各路命中）；流程 E：`add_runtime_document()`、`remove_runtime_document()`、`clear_runtime_documents()`、`runtime_document_ids()`（已發布月報執行時加入，重置移除） |
+| `backend/app/kb/citations.py` | 引用檢查（F-14） | `find_citations(text)`：只認方括號內的 `KB-[A-Z]+-[A-Z]*\d{2,3}-\d{2}` 與月報段落 `RS-\d{4}-\d{2}-\d{2}`，去重保序；`validate_citations(text, known)` → `[{id, valid, passage}]`，`known` 是這一輪搜到的段落 |
 | `backend/app/kb/vectors.py` | 向量召回（F-16，**尚未接上檢索**） | `build_vector_index(passages, embed, model, cache_dir)`：段落向量經閘道 `embed()` 算，快取在 `data/kb_cache/<模型>.json`（依段落文字 hash 判斷要不要重算）；`VectorIndex.search(query, allowed, limit)` 用 cosine。目前 `search.py` 還沒呼叫它 |
 | `backend/app/kb/golden.py` | 評測（F-15） | `load_golden(path)`、`evaluate(kb, rows)` → recall@5、找不到題答對數、逐題明細 |
 
@@ -272,6 +273,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/llm/providers/mock_credit.py` | 流程 A 離線劇本（F-70） | `CreditScript.next()`：「授信報告」→ 讀案件與全部分析工具 → 查知識庫（產業、週轉金、核決權限；利害關係人另查）→ `propose_terms`（先照申請額度）→ 寫各段 → `check_credit_compliance`；R-C08 → 額度降到 `wc_cap×1.1`（取 10 萬）→ 重寫 c1／c7／c12 → 重檢；R-C04 → 列兩個選項停下、不自行改擔保；WARN → 寫 c13（addresses）→ 重檢 → `request_ai_review`；缺件 → 引用 KB-CR-03 列缺件停下；「同意…質押」→ `update_credit_case`（借戶的定存單擔保品）→ 重做；「已回覆」→ 讀提示詞裡的 RM 回覆 → 加承諾條件重提條件 → 改 c6／c11／c12 → 檢查 → `submit_credit_case`；段落被退回就拿掉被點名的數字，退兩次改保守寫法；`reviewer_reply()`：審查員呼叫回規則版題目 JSON |
 | `backend/app/llm/providers/mock_compliance.py` | 流程 C 離線劇本（F-120） | CP-001（規則＋商品不符＋AI 判讀「升息降息都不怕」→ 不同意；全部採納 → v2 只剩 R-CP05 WARN → 修改後同意 → 送核決確認卡）、CP-002（規則 0 條、AI 抓到隱含保證附 KB-CASE-01、R-CP09）、CP-003（0 BLOCK 0 WARN → 同意）、RF-01（義務 3、部分 2、未涵蓋 1、受影響商品 5 檔）、RF-02（義務 6、已涵蓋 1、部分 2、未涵蓋 3）；看圖擷取回 fixture；`mock_provider.py` 依【法遵擷取】標記或工具清單（`run_ad_rules`／`extract_obligations`）分派 |
 | `backend/app/llm/providers/mock_service_qa.py` | 流程 F 離線劇本（F-198） | 批次品檢 6 通：QA-01 100、QA-02 70（R-QA02 重大缺失）、QA-03 60（R-QA03＋R-QA05 可轉法遵）、QA-04 90（風險高需回電）、QA-05 90、QA-06 80；問 AI 回 R-QA05 時間與原句；`mock_provider.py` 看工具清單有 `run_scorecard` 分派 |
+| `backend/app/llm/providers/mock_research.py` | 流程 E 離線劇本（F-174） | RS-2026-11：快照 → 顯著變動（MV-01 多重資產 +2.25σ、MV-02 全球公債 +2.01σ）→ 新聞與總經 → 觀點 → 寫段落 → 檢查（R-RS04、R-RS06 BLOCK → 修正）→ 審稿員 ≥3 題含 high（CPI 矛盾）→ 客戶版送法遵 → 發布確認卡；`dispatch()` 在 `MockProvider.complete` 最前面 |
 
 ### backend/app/cloud/
 
@@ -359,6 +361,18 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/tools/draft_coaching.py` | F 輔導卡草稿（F-196） | 問題、原句與時間、建議說法、範例句 |
 | `backend/app/tools/send_coaching.py` | F 送輔導（F-196） | `requires_confirmation`；只有客服主管 |
 | `backend/app/tools/escalate_to_compliance.py` | F 轉法遵（F-196） | 呼叫流程 C 共用關卡，`source_workflow=service_qa`，送遮罩過的片段 |
+| `backend/app/tools/research_workbench.py` | 流程 E 工具共用 | 沒有 `TOOL`；報告取用、工作狀態 `EXTRA`（檢查歷史、審稿次數、發布請求、進度、法遵修訂稿） |
+| `backend/app/tools/get_market_snapshot.py` | E 市場快照（F-162） | 事實附 ID |
+| `backend/app/tools/detect_moves.py` | E 顯著變動（F-163） |  |
+| `backend/app/tools/get_news.py` | E 新聞（模擬） |  |
+| `backend/app/tools/get_macro.py` | E 總經（模擬） |  |
+| `backend/app/tools/make_chart.py` | E 圖表規格（F-165） |  |
+| `backend/app/tools/propose_house_view.py` | E 觀點（F-164） | 證據 ID 要存在（`validate_house_view`） |
+| `backend/app/tools/write_report_section.py` | E 寫段落（F-166） | 事實區與觀點區分開；數字追溯 |
+| `backend/app/tools/check_research.py` | E 規則檢查（F-168） | R-RS 規則，同一份輸入結果固定 |
+| `backend/app/tools/request_research_review.py` | E AI 審稿員（F-167） | 審稿員不帶工具、唯讀（標記【AI 審稿員】）；流程 A 已用 `request_ai_review`，所以改名 |
+| `backend/app/tools/make_client_version.py` | E 客戶版並送法遵（F-170） | 呼叫流程 C 共用關卡，`source_workflow=research_report` |
+| `backend/app/tools/publish_report.py` | E 發布（F-171、F-172） | `requires_confirmation`；只有研究主管；發布後月報加進知識庫（`kb.search.add_runtime_document`）、鎖定、稽核 |
 | `backend/app/tools/request_ai_review.py` | AI 審查員（F-64，鐵律 14） | 不需確認；要先有沒有 BLOCK 的檢查；`run_review()` 用 `reviewer_prompt` 經 LLM 閘道呼叫，**`REVIEWER_TOOLS=()` 不帶任何工具**、只給唯讀的報告摘要；回覆用 `reviewer.parse_llm_questions()` 解析，失敗改用 `rule_questions()`（`source=rules`）；送 `review_questions` 事件 |
 | `backend/app/tools/answer_review_question.py` | 擋 Agent 回覆審查員 | 一律丟 `BankError`：審查員的問題只能由 RM 在畫面回覆（T-HN-048） |
 | `backend/app/tools/submit_credit_case.py` | 送審查部審查（F-66） | **需要確認**；`describe_action()` 跑 `CreditReport.submit_problems()`（沒有 BLOCK、WARN 都說明、檢查後沒再改、審查員做過、high 都已回覆），通過才跳確認卡「送審查部審查」；確認後 `status=pending_review`、鎖定、寫稽核 `submit` |
@@ -377,6 +391,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/workflows/compliance_review.py` | 流程 C1 文件法遵審查（`compliance_review`） | 提示詞照 README 15.10；`max_steps=48`；工具清單 C1 九個＋`search_bank_docs` |
 | `backend/app/workflows/reg_change.py` | 流程 C2 法規異動衝擊分析（`reg_change`） | 工具清單 C2 七個＋`search_bank_docs` |
 | `backend/app/workflows/service_qa.py` | 流程 F 客服品質（`service_qa`） | 提示詞照 README 18.5 |
+| `backend/app/workflows/research_report.py` | 流程 E 投研報告（`research_report`） | 撰寫提示詞與 AI 審稿員提示詞（README 17.8） |
 | `backend/app/workflows/credit_memo/__init__.py` | 流程 A 定義 | `TOOLS`（18 個：16 個授信工具＋`search_bank_docs`、`write_section`）、`WORKFLOW`（`user_role="rm"`、`max_steps=48`、範例問題 5 個） |
 | `backend/app/workflows/credit_memo/prompts.py` | 流程 A 系統提示詞（13.8） | `RULES`（停止條件、數字只用工具結果、不做授信決定、改條件要 RM 同意、不能回覆審查員）；`system_prompt()` 帶案號、借戶、`_review_line()`（RM 已回覆的問題、目前建議額度、RM 的修改、審查部退回意見） |
 | `backend/app/workflows/credit_memo/reviewer_prompt.py` | AI 審查員提示詞 | `MARKER="【AI 審查員】"`（mock 靠它辨識）；`reviewer_prompt(limits)`：審查部角度、只能提問不能改、回 JSON `{"questions": [...]}` |
@@ -476,6 +491,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_research_data.py` | T-HN-107 | 投研假資料 |
 | `backend/tests/test_research_engine.py` | T-HN-108～112、117 | 快照、顯著變動、圖表、規則、觀點驗證；不 import 模型 |
 | `backend/tests/test_service_qa.py` | T-HN-119～125 | 流程註冊與權限、評分、發現驗證、客訴風險、輔導卡確認、轉法遵、個資遮罩、批次品檢斷網端到端 |
+| `backend/tests/test_research_flow.py` | T-HN-106、113～116、118 | 權限、RS-2026-11 斷網端到端（BLOCK → 修正、審稿 high、客戶版送法遵、研究員確認 403、主管發布）、發布後 B 搜得到月報、重置後移除 |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock（子行程用暫存帳號檔、先用管理員登入）：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_auth_login.py` | T-HN-058～061、068 | 從路由表自動列出所有 `/api/*`，沒 token 都 401；5 個示範帳號登入與 `/api/me`；鎖定（可替換時鐘）；token 竄改、過期、別的 secret；登入紀錄 10 筆 |
 | `backend/tests/test_auth_account.py` | T-HN-062～064、067 | 改密碼各種錯誤碼；個人資料；帳號管理（403、改角色、重設密碼、最後一位管理員 409、稽核只增不改）；帳號持久與重置 Demo 不影響帳號 |

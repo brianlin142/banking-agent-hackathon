@@ -64,7 +64,7 @@ TOOL = Tool(
         "type": "object",
         "properties": {
             "query": {"type": "string", "description": "要找的內容，用客戶的原話或關鍵字，例如「高齡客戶 RR5」「WP-009 後收手續費」"},
-            "category": {"type": "string", "description": "選填，只搜某一類：內規、商品、揭露、法規、常見問題"},
+            "category": {"type": "string", "description": "選填，只搜某一類：內規、商品、揭露、法規、常見問題、研究（研究部已發布的月報）"},
             "audience": {"type": "string", "description": "選填，只搜適用對象：advisor（理專、流程 B）或 rm（企金 RM、流程 A 授信文件）；不確定就不填"},
         },
         "required": ["query"],
