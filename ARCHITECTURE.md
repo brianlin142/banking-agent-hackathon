@@ -718,7 +718,15 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/marketing/mock.ts` | 假資料（`?demo=1`） | MK-001 劇本，狀態存 sessionStorage |
 | `frontend/src/marketing/marketing.css` | 樣式 | class 前綴 `mk-` |
 | `frontend/src/research/` | 投研報告頁 | |
-| `frontend/src/research/ResearchPage.tsx` | 投研報告頁 | 同上；待實作 |
+| `frontend/src/research/ResearchPage.tsx` | 投研報告頁（F-173） | 狀態條（BLOCK／WARN、審稿 high、法遵、發布）＋4 階段＋下一步；按鈕 AI 起草／AI 審稿／產生客戶版／送主管發布（不能按時顯示 `publish_problems`）；法遵審查中每 5 秒 `compliance/sync`，附「到法遵檢核看案件」連結；研究主管走 `/publish/decision` |
+| `frontend/src/research/ReportView.tsx` | 中欄報告 | 理專版／客戶版；事實區（藍）與觀點區（黃）分開；出處 ID 滑過看數值與算法 |
+| `frontend/src/research/SidePanels.tsx` | 右欄 | 進度｜資料（快照、新聞、總經、上月觀點）｜觀點｜審稿意見｜檢查｜AI 步驟 |
+| `frontend/src/research/charts.tsx` | 圖表 | 自己用 SVG 畫（不加套件） |
+| `frontend/src/research/researchApi.ts` | API | `/api/research/*`；`?demo=1` 走 mock |
+| `frontend/src/research/adapt.ts` | 回應轉畫面型別 | 確認卡來自 `publish_request` |
+| `frontend/src/research/types.ts` | 型別 | `Api*`（同後端 `public()`）＋畫面型別 |
+| `frontend/src/research/mock.ts` | 假資料（`?demo=1`） | RS-2026-11 劇本 |
+| `frontend/src/research/research.css` | 樣式 | class 前綴 `rs-` |
 | `frontend/src/service_qa/` | 客服品質頁 | |
 | `frontend/src/service_qa/ServiceQaPage.tsx` | 客服品質頁（F-197） | 三欄：通話清單｜逐字稿｜評分；`?call=QA-03` 直接打開、`?demo=1` 用假資料；advisor 視角唯讀；送輔導確認卡（`ConfirmCard`） |
 | `frontend/src/service_qa/CallList.tsx` | 左欄 | 「批次品檢」、摘要（平均分、需回電、通過率、常見問題）、需回電清單、通話列表（分數、風險燈、輔導／轉法遵標籤） |
