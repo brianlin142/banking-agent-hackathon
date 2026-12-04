@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import type { MeetingState } from "../types";
+import { withToken } from "../api";
 
 // 面談紀錄（F-32、F-33、F-37）：錄音播放、面談重點（附時間）、KYC 落差提示、客戶負面情緒段落、逐字稿（點時間跳到那段）。
 
@@ -33,7 +34,7 @@ export function MeetingPanel({ meeting }: { meeting: MeetingState }) {
       {upload && (
         <div className="meeting-head">
           <b>{upload.filename}</b> <span className="muted">（請勿上傳真實個資）</span>
-          {upload.kind === "audio" && <audio ref={audio} controls src={upload.url} className="meeting-audio" />}
+          {upload.kind === "audio" && <audio ref={audio} controls src={withToken(upload.url)} className="meeting-audio" />}
         </div>
       )}
       {transcript?.fallback && <p className="p-problems">{transcript.fallback}：{transcript.error}</p>}

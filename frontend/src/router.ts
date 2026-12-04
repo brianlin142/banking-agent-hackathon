@@ -1,0 +1,52 @@
+// hash 路由（README 14.1，不加 react-router）：#/home、#/wealth?customer=W002、#/kb?doc=KB-POL-02&hl=...
+import { useEffect, useState } from "react";
+import type { ModuleId } from "./auth/types";
+
+export type RouteName = "login" | "home" | "wealth" | "credit" | "kb" | "account" | "admin_users" | "retail";
+
+export interface Route {
+  name: RouteName;
+  params: Record<string, string>;
+  raw: string; // 原始 hash（不含 #），登入後導回用
+}
+
+/** 路由 → 路徑與需要的模組（null＝登入就能進；login 不需要登入） */
+export const ROUTES: Record<RouteName, { path: string; module: ModuleId | null; label: string }> = {
+  login: { path: "/login", module: null, label: "登入" },
+  home: { path: "/home", module: null, label: "首頁" },
+  wealth: { path: "/wealth", module: "wealth", label: "財管建議書" },
+  credit: { path: "/credit", module: "credit", label: "授信報告" },
+  kb: { path: "/kb", module: "kb", label: "知識庫" },
+  account: { path: "/account", module: "account", label: "個人帳戶" },
+  admin_users: { path: "/admin/users", module: "admin", label: "帳號管理" },
+  retail: { path: "/retail", module: "retail", label: "流程 R 個人銀行示範" },
+};
+
+export function parseHash(hash: string = window.location.hash): Route {
+  const raw = hash.replace(/^#/, "") || "/home";
+  const [path, query = ""] = raw.split("?");
+  const params: Record<string, string> = {};
+  new URLSearchParams(query).forEach((v, k) => (params[k] = v));
+  const name = (Object.keys(ROUTES) as RouteName[]).find((n) => ROUTES[n].path === path) ?? "home";
+  return { name, params, raw };
+}
+
+export function href(name: RouteName, params: Record<string, string> = {}): string {
+  const q = new URLSearchParams(params).toString();
+  return `#${ROUTES[name].path}${q ? `?${q}` : ""}`;
+}
+
+export function navigate(name: RouteName, params: Record<string, string> = {}): void {
+  window.location.hash = href(name, params);
+}
+
+/** 目前路由；hashchange 時更新 */
+export function useRoute(): Route {
+  const [route, setRoute] = useState<Route>(() => parseHash());
+  useEffect(() => {
+    const on = () => setRoute(parseHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return route;
+}

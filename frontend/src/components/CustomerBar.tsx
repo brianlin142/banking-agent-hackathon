@@ -23,7 +23,7 @@ export function CustomerBar({ customers, customerId, detail, health, busy, onSwi
   return (
     <header className="topbar">
       <div className="brand">
-        {wealth || credit ? "行員 AI 工作台" : "AI 銀行代理"} <span className="muted">Demo・資料皆為虛構</span>
+        <img className="brand-logo" src="/logo.svg" alt="" />{wealth || credit ? "金融 AI 工作台" : "AI 銀行代理"} <span className="muted">Demo・資料皆為虛構</span>
       </div>
       <label className="picker">
         流程

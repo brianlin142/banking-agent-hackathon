@@ -5,7 +5,7 @@
 一句話：FastAPI 後端（LLM 閘道＋Agent 迴圈＋三個流程（R 零售示範、B 理專財管建議書、A 授信報告）＋工具註冊表＋記憶體中的假銀行／財管資料＋財管與授信的計算與合規引擎＋文件知識庫檢索）同時提供 React 前端，用 docker compose 在 `127.0.0.1:3300` 單一 port 執行。
 
 - 最後更新：2026-12-04
-- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`b8803d5`
+- 對應 commit：本檔寫成時的基準是「上一個 commit」，見 [PROGRESS 整合時的判斷](PROGRESS.md#整合時的判斷)。基準 commit：`f260a0b`
 
 ## 1. 鳥瞰
 
@@ -80,7 +80,7 @@ FastAPI  backend/app/main.py ─────────────────
 ├── data/kb/ + data/kb_golden.jsonl     虛構財管文件 35 份＋檢索黃金集 30 題
 ├── data/demo/ (+ fixtures/)           示範對帳單圖片；AWS 服務與看圖的示範結果（逐字稿、Guardrails、情緒、對帳單），mock 與 aws 失敗備援用
 ├── docs/ (+ changes/, submission/)     計畫、初始化指令、變更文件、交件範本
-├── frontend/ (+ src/, src/components/) React 前端
+├── frontend/ (+ public/, src/, src/auth/, src/components/) React 前端
 └── scripts/                            產生器、檢查、部署
 ```
 
@@ -121,6 +121,16 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/api_cloud.py` | 上傳與 AWS 狀態 API（F-31／F-32 上傳、F-35 狀態列） | `router`（APIRouter）：`POST /api/uploads`（multipart：`file`、`session_id`；回 `file_id`、`kind`、`size`、`sha256`、`url`…，不合規定 400／413）、`GET /api/uploads/{file_id}`（`FileResponse`）、`GET /api/cloud/status`、`POST /api/cloud/status/refresh`；轉出 `clear_uploads`；狀態：完成 |
 | `backend/app/api_credit.py` | 授信 API（流程 A，F-66～F-69） | `router`（APIRouter，前綴 `/api/credit`）：`GET /cases`（案件清單＋目前報告狀態）、`GET /cases/{id}`、`GET /reports/{id}`、`PATCH /reports/{id}/sections/{sid}`（RM 改段落 → 段落檢查 → 自動重檢，該輪標 `trigger`；鎖定或 session 忙碌回 409）、`GET /reports/{id}/review`、`POST /reports/{id}/review/{qid}/answer`（RM 回覆審查員；寫稽核 `answer_review`、重檢）、`GET /queue`（審查部待審清單）、`POST /reports/{id}/decision`（`approve`／`conditional` 要條件／`return` 要意見；只能決定待審的，否則 409；審查部是「林襄理（虛構）」）、`GET /reports/{id}/audit`；報告從 `main.sessions` 找（延遲 import）；狀態：完成 |
 | `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`（含 `data_dir`、`kb_dir`、`static_dir`）；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
+| `backend/app/auth/` | 帳號系統（F-82～F-88，README 第 14 節） | 見下方 backend/app/auth/ |
+
+### backend/app/auth/
+
+這個資料夾做什麼：帳號、密碼、token、角色權限（README 第 14 節，鐵律 17～19）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `backend/app/auth/__init__.py` | package 標記 | |
+| `backend/app/auth/roles.py` | 角色表（正本） | `ROLES`（名稱、部門）、`ROLE_MODULES`（可用模組）、`MODULE_WORKFLOW`、`ROLE_VIEW`（進模組的視角）、`ROLE_POSTERS`（首頁海報順序）、`PERMS`、`WEALTH_REVIEW_ROLES`、`CREDIT_DECISION_ROLES`；`role_name()`、`modules_for()`、`workflows_for()` |
 
 ### backend/app/agent/
 
@@ -393,6 +403,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/plan-skeleton.md` | 骨架計畫 | F-01～F-07 與部署的步驟、設計決定 |
 | `docs/plan-wealth-proposal.md` | 財管建議書＋AWS 計畫 | 編號對照、分工、**共用規格**（商品貨架、資料欄位、財管引擎介面、合規輸入輸出） |
 | `docs/plan-credit-memo.md` | 授信報告 Agent（流程 A）計畫 | 編號對照（F +15、T-HN +11、鐵律 +1）、判斷、分工、**共用規格**（`data/credit/` 欄位、腳本化案件設計值、`backend/app/credit/` 引擎介面、報告段落、工具與 API） |
+| `docs/plan-ui-auth.md` | 介面改版與登入計畫（F-80～F-96） | 判斷（`<audio>` 用 `?access_token=`、錯誤回應格式）、第 0 步介面約定、4 個平行子代理的分工與只能改的檔案、合併順序 |
 | `docs/aws-setup.md` | AWS 設定步驟（F-36，給人看） | 登入、確認 Claude、看服務有沒有被擋、貼憑證、`aws_setup.py`、`aws_check.py`、憑證過期、demo 當天 |
 | `docs/plan-kb-retrieval.md` | 資料檢索計畫 | F-10～F-18 的設計決定（參考 ballast 哪些檔、找不到判斷、引用追蹤、mock 劇本）、步驟、風險 |
 
@@ -407,6 +418,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/changes/README變更_20261203_財管建議書Agent.md` | 第三份變更：題目（理專 AI 工作台、流程 B） | 已整合進 README 第 0～8、11 節；編號對照見 `docs/plan-wealth-proposal.md` 第 0 節 |
 | `docs/changes/README變更_20261203_AWS服務整合.md` | 第四份變更：AWS 服務整合 | 已整合進 README 第 2～5、8、12 節，改編為 F-30～F-40、T-HN-030～038；`cloud/` 後端（F-30、F-32～F-37 的閘道與工具、F-36 腳本）完成，F-31 看圖、前端、流程接點未做 |
 | `docs/changes/README變更_20261204_授信報告Agent.md` | 第五份變更：流程 A 授信報告 Agent | 已整合進 README 第 0～8、13 節，改編為 F-50～F-76、T-HN-039～057、鐵律 13～16；實作中 |
+| `docs/changes/README變更_20261204_介面改版與登入.md` | 第六份變更：介面改版（紅白、logo）、登入與帳號、首頁與模組頁 | F-80～F-96、T-HN-058～070、鐵律 17～19；計畫見 `docs/plan-ui-auth.md`；實作中 |
 
 ### docs/submission/
 
@@ -431,7 +443,10 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/package-lock.json` | 鎖定版本 | Docker 用 `npm ci` |
 | `frontend/tsconfig.json` | TypeScript 設定 | strict、`noEmit`、`types: ["vite/client"]` |
 | `frontend/vite.config.ts` | Vite 設定 | dev server 把 `/api` 轉到 `127.0.0.1:3300` |
-| `frontend/index.html` | HTML 進入點 | inline SVG favicon |
+| `frontend/index.html` | HTML 進入點 | 標題「金融 AI 工作台」、favicon `/favicon.svg` |
+| `frontend/public/` | 靜態檔（build 時原樣複製到 dist 根目錄） | |
+| `frontend/public/logo.svg` | 產品 logo（F-80，README 附錄 A） | 紅色圓角方塊＋白色文件＋打勾＋四角星；不用任何真實銀行圖形 |
+| `frontend/public/favicon.svg` | 頁籤圖示 | 同 `logo.svg` |
 
 ### frontend/src/
 
@@ -442,9 +457,19 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/` | 前端原始碼 | |
 | `frontend/src/main.tsx` | React 掛載點 | |
 | `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、workflows、workflowId（預設流程 B）、wealthClients、proposal、sideTab（步驟／建議書／面談紀錄／合規檢查）、notice、role（理專／主管；主管時顯示 `ReviewPanel`，切回理專重抓建議書）、customers、customerId、detail、sessionId、items（對話，助理訊息帶 citations）、turns（步驟）、pending（確認卡）、busy、citation（打開中的出處）、tab（對話／知識庫）、kbDoc；`send()` → `/api/chat`；`decide(actionId, approve, edits?)` → `/api/actions/{id}`（核對卡改過的值放 `edits`）；`switchCustomer()`、`switchWorkflow()`、`reset()`、`upload()`（`POST /api/uploads` → 音檔送「幫我整理這段面談錄音（檔案 up_…）」、圖片／PDF 送判讀請求）；cloud（狀態列，每輪結束重抓）、meeting（逐字稿與面談紀錄，從 `tool_result` 取得）；`proposal_updated` 事件更新建議書；流程 B 版面：客戶清單｜對話｜右側分頁；每輪結束重抓帳戶餘額（流程 R） |
-| `frontend/src/api.ts` | API 呼叫 | `api.health/customers/customer/createSession(id, workflow_id)/reset/workflows/wealthClients/patchSection`；`streamEvents(url, body, onEvent)` 逐行讀 NDJSON |
+| `frontend/src/api.ts` | API 呼叫 | F-84：`getToken()`／`setToken(token, remember)`（鍵名 `workbench.token`，記住我放 localStorage，否則 sessionStorage）、`authFetch()`（所有呼叫自動帶 `Authorization: Bearer`；401 清 token 並發 `auth:expired`）、`withToken(url)`（`<audio>` 用 `?access_token=`）、`ApiError`（status、code、retryAfter）；帳號與首頁：`login/me/patchMe/changePassword/myLogins/users/adminUsers/adminPatchUser/adminResetPassword/adminAudit/home`；`api.health/customers/customer/createSession(id, workflow_id)/reset/workflows/wealthClients/patchSection`；`streamEvents(url, body, onEvent)` 逐行讀 NDJSON |
+| `frontend/src/router.ts` | hash 路由（F-81，README 14.1） | `ROUTES`（路由 → 路徑、需要的模組、名稱）、`parseHash()`、`href()`、`navigate()`、`useRoute()`；不加 react-router |
 | `frontend/src/types.ts` | 型別 | `AgentEvent`（對應 loop.py 的事件）、`ChatItem`、`PendingCard`（可有 `editable: CardEditable`、`notice`）、`EditableRow`、`KBPassage`、`Citation`、`Workflow`、`WealthClient`、`Proposal`、`ComplianceResult` 等 |
-| `frontend/src/styles.css` | 樣式 | 左右兩欄、窄螢幕改上下；出處標籤 `.cite`／`.cite-invalid`、抽屜 `.drawer`（蓋在步驟面板上）；理專工作台三欄 `.layout-wealth`、主管覆核三欄 `.review-layout`、客戶清單、合規規則 `.rule-*`、建議書段落 `.p-*`、列印樣式（A4、`@page` 頁碼）、核對卡表格 `.confirm-table`（低信心 `.cell-low` 黃底） |
+| `frontend/src/styles.css` | 樣式 | F-80 紅白色票（`--brand` #C8161D、`--brand-dark`、`--brand-soft`、`--brand-tint`、`--block`／`--block-soft` 深酒紅〔`--err` 指向它〕、`--ok` 綠〔通過、AWS 即時〕；使用者泡泡淡紅底深字、範例提問白底紅框膠囊、主按鈕紅色膠囊）；左右兩欄、窄螢幕改上下；出處標籤 `.cite`／`.cite-invalid`、抽屜 `.drawer`（蓋在步驟面板上）；理專工作台三欄 `.layout-wealth`、主管覆核三欄 `.review-layout`、客戶清單、合規規則 `.rule-*`、建議書段落 `.p-*`、列印樣式（A4、`@page` 頁碼）、核對卡表格 `.confirm-table`（低信心 `.cell-low` 黃底） |
+
+### frontend/src/auth/
+
+這個資料夾做什麼：登入、個人帳戶、帳號管理畫面（F-86～F-88）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `frontend/src/auth/` | 帳號畫面 | |
+| `frontend/src/auth/types.ts` | 帳號與首頁型別（介面約定） | `Role`、`Perm`、`ModuleId`、`UserBrief`、`User`、`Me`（含 `modules`、`view`、`logins`）、`LoginResult`、`AdminUserRow`、`AuthAuditEntry`、`ApiErrorBody`、`Poster`、`HomeData` |
 
 ### frontend/src/components/
 
