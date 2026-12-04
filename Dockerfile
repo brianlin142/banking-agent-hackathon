@@ -18,6 +18,9 @@ COPY data/kb data/kb
 COPY data/wealth data/wealth
 COPY data/demo data/demo
 COPY data/credit data/credit
+COPY data/auth data/auth
+# 帳號檔、帳號稽核、自動產生的 token 密鑰寫在 data/runtime/（不進 git；容器以 root 執行，可寫）
+RUN mkdir -p data/runtime
 COPY --from=frontend /build/dist frontend/dist
 WORKDIR /srv/backend
 EXPOSE 3300
