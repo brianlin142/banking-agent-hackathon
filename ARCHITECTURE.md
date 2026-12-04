@@ -470,6 +470,12 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `frontend/src/auth/` | 帳號畫面 | |
 | `frontend/src/auth/types.ts` | 帳號與首頁型別（介面約定） | `Role`、`Perm`、`ModuleId`、`UserBrief`、`User`、`Me`（含 `modules`、`view`、`logins`）、`LoginResult`、`AdminUserRow`、`AuthAuditEntry`、`ApiErrorBody`、`Poster`、`HomeData` |
+| `frontend/src/auth/AuthContext.tsx` | 登入狀態（F-84） | `AuthProvider`、`useAuth()` → `me`、`loading`、`expiredMessage`（收到 `auth:expired` 時「登入已過期，請重新登入。」）、`login(email, password, remember)`、`logout()`、`refresh()`、`setMe()`、`can(module)`（照 `me.modules`） |
+| `frontend/src/auth/device.ts` | 裝置字串（F-86） | `device()` →「Chrome・macOS」格式 |
+| `frontend/src/auth/LoginPage.tsx` | 登入頁（F-86） | 待實作 |
+| `frontend/src/auth/AccountPage.tsx` | 個人帳戶（F-87） | 待實作 |
+| `frontend/src/auth/AdminUsersPage.tsx` | 帳號管理（F-88） | 待實作 |
+| `frontend/src/auth/UserMenu.tsx` | 使用者按鈕與選單（F-87） | 待實作 |
 
 ### frontend/src/components/
 
