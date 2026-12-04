@@ -483,7 +483,7 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `frontend/` | 前端 | |
-| `frontend/package.json` | npm 設定 | scripts：`dev`（5173）、`build`（`tsc -b && vite build`）、`preview` |
+| `frontend/package.json` | npm 設定 | scripts：`dev`（5173）、`build`（`tsc -b && vite build`）、`preview`；依賴含 `pdfjs-dist`（流程 C 的 PDF 預覽與標色） |
 | `frontend/package-lock.json` | 鎖定版本 | Docker 用 `npm ci` |
 | `frontend/tsconfig.json` | TypeScript 設定 | strict、`noEmit`、`types: ["vite/client"]` |
 | `frontend/vite.config.ts` | Vite 設定 | dev server 把 `/api` 轉到 `127.0.0.1:3300` |
@@ -538,7 +538,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/shell/` | 外框與首頁 | |
 | `frontend/src/shell/AppShell.tsx` | 外框（F-81） | 白色導覽列：`LogoLockup`、首頁／財管建議書／授信報告／知識庫／帳號管理（沒權限的不顯示）、目前頁紅字紅底線、`UserMenu`；頁尾「示範系統・所有客戶、案件、文件皆為虛構」；`fill` 時一個畫面高（工作台） |
 | `frontend/src/shell/HomePage.tsx` | 首頁（F-89、F-92、F-93、F-96） | F-92 預設密碼提醒（`pw_changed_at` 是 null 時，這次登入關掉不再顯示）；F-93 搜尋框（`api.homeSearch()`、常用關鍵字膠囊，點結果到 `#/kb?doc=&hl=`）；`api.home()`：輪播海報（紅色漸層、依時段問候、8 秒換頁、滑鼠停住暫停、箭頭、圓點、鍵盤、觸控；橫條圖，文字型的列只顯示文字）、功能入口（沒權限灰色＋鎖＋「需要〇〇角色」）、最新公告、我的待辦 |
-| `frontend/src/shell/KbPage.tsx` | 知識庫頁（`#/kb`） | 沿用 `KnowledgePanel`，讀 `?doc=&hl=`；從工作台來的有「← 回到…」 |
+| `frontend/src/shell/KbPage.tsx` | 知識庫頁（`#/kb`） | 沿用 `KnowledgePanel`，讀 `?doc=&hl=`；從工作台或流程 C～F 模組頁來的（`from=`）有「← 回到…」 |
 | `frontend/src/shell/Icons.tsx` | 線條圖示 | 自己畫的 SVG（2px 紅線），不加圖示套件 |
 | `frontend/src/shell/nav.ts` | 外框共用 | `MODULE_NEED`、`needRoleText()`、`goLink()`（後端給的連結 → hash） |
 | `frontend/src/shell/shell.css` | 外框與首頁樣式 | class 前綴 `shell-`、`home-` |
@@ -551,7 +551,16 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `frontend/src/compliance/` | 法遵檢核畫面 | |
 | `frontend/src/compliance/types.ts` | 型別（介面約定） | `ReviewCase`、`CpVersion`、`CpFinding`、`CpOpinion`、`RegUpdate`、`Obligation`、`Notice`、`VersionDiff`、`ComplianceEvent`（串流事件） |
-| `frontend/src/compliance/CompliancePage.tsx` | 法遵檢核頁 | props：`params`（`tab`、`case`、`reg`）、`view`（advisor 法遵專員／supervisor 法遵主管／admin）；待實作 |
+| `frontend/src/compliance/CompliancePage.tsx` | 法遵檢核頁（F-117～F-119） | props：`params`（`tab`、`case`、`reg`、`demo`）、`view`（advisor 法遵專員／supervisor 法遵主管／admin）；副標列分頁「文件審查｜法規異動」、LLM、重置 Demo；分頁與選中項目用 `location.replace` 寫回網址 |
+| `frontend/src/compliance/ReviewTab.tsx` | 文件審查（15.2.1） | 左：案件清單＋送審表單；中：「AI 初審」「產生修訂稿」「送主管核決」（主管在待核決時是「核決」）、版本切換與比較、文件預覽；右：摘要條（依目前版本算 B／W）、分頁發現事項／必要警語／商品核對／意見書／AI 步驟（`StepsPanel`）、未驗證的 AI 意見收合區；7 步進度清單 |
+| `frontend/src/compliance/FindingCard.tsx` | 發現事項卡片 | 嚴重度膠囊、來源標籤、原文＋頁碼、一句說明、建議改法＋複檢結果；採納／自己改／不採納（理由必填）／看依據（`CitationDrawer`）／復原 |
+| `frontend/src/compliance/RegTab.tsx` | 法規異動（15.2.2） | 左：法規動態＋新增；中：原文依涵蓋狀態標色；右：涵蓋統計、6 步進度、義務卡片（紅刪綠增、改狀態／負責單位／修訂文字）、受影響商品、通報單 |
+| `frontend/src/compliance/DocView.tsx` | 文件檢視 | `PdfView`（pdfjs-dist legacy build 動態載入、worker 本地打包；原檔用 `authFetch` 抓成 Blob）、`TextPages`（逐頁文字標色）、`DocView` 自動選擇並可切換 PDF／原圖／文字 |
+| `frontend/src/compliance/highlight.tsx` | 原文片段標色 | 比對忽略空白、全半形（NFKC），PDF 文字層的康熙部首字也對得上 |
+| `frontend/src/compliance/parts.tsx` | 共用小元件 | 中文標籤、進度清單、差異檢視、`AskDrawer`（問 AI 抽屜，沿用 `ChatPanel`） |
+| `frontend/src/compliance/cpApi.ts` | 資料層 | 真後端（`api.cp*`、NDJSON 用 `authFetch` 讀，保留 HTTP 狀態分辨 403）與 `?demo=1` 假資料共用介面 |
+| `frontend/src/compliance/mock.ts` | 假資料（`?demo=1` 才用） | CP-001～003、RF-01～06（RF-01、RF-02 完整劇本） |
+| `frontend/src/compliance/compliance.css` | 樣式 | class 前綴 `cp-`；pdf.js 文字層必要樣式 |
 
 ### frontend/src/marketing/、frontend/src/research/、frontend/src/service_qa/
 
