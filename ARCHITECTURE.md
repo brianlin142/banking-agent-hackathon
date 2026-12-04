@@ -105,7 +105,7 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `backend/` | 後端 | 在此資料夾執行 uvicorn 與 pytest |
-| `backend/requirements.txt` | 執行時套件（固定版本） | fastapi、uvicorn、pydantic、python-multipart（上傳）、anthropic、boto3；註解：boto3 只能在 `llm/providers/`、`cloud/`、`scripts/aws_*.py`，anthropic 只能在 LLM 閘道 |
+| `backend/requirements.txt` | 執行時套件（固定版本） | fastapi、uvicorn、pydantic、python-multipart（上傳）、anthropic、boto3、pypdf（流程 C 的 PDF 文字擷取）；註解：boto3 只能在 `llm/providers/`、`cloud/`、`scripts/aws_*.py`，anthropic 只能在 LLM 閘道 |
 | `backend/requirements-dev.txt` | 開發／測試套件 | 加上 pytest、httpx |
 | `backend/pytest.ini` | pytest 設定 | `testpaths = tests`、`pythonpath = .` |
 
@@ -151,6 +151,13 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/compliance/` | 法遵檢核 | |
 | `backend/app/compliance/__init__.py` | package 標記 | |
 | `backend/app/compliance/types.py` | 介面約定 | dataclass：`Version`、`Finding`、`Opinion`、`ReviewCase`、`Obligation`、`RegUpdate`、`Notice`（`public()` 給 API）；常數 `SEVERITIES`、`AI_CATEGORIES`、`DOC_TYPES`、`CASE_STATUS`、`CONCLUSIONS`、`DECISIONS`、`COVERAGE`；docstring 列出 store／extract／products／rules／opinion 的函式簽名與串流事件格式 |
+| `backend/app/compliance/text.py` | 文字正規化 | 全半形、空白、換行正規化，並能回推原始文字位置（前端用原始片段標色） |
+| `backend/app/compliance/catalog.py` | 規則表 | R-CP01～R-CP15 的名稱、預設嚴重度、依據；組 RuleResult（`rule_id`、`severity`、`message`、`evidence`、`basis`、`page`、`quote`，另有 `title`、`key`、`scope`〔span／document〕、`offset`） |
+| `backend/app/compliance/rules.py` | 廣告規則檢查器（F-105，純程式，鐵律 20） | `run_ad_rules(pages, doc_type, products, policy, banned_phrases, *, shelf, include_product_facts=False)`（R-CP01～07、11～15；R-CP10 字級 P1 未做）、`run_all_rules()`（含 R-CP08／09，複檢與 v2 用）、`required_warnings_check()`、`normalize()`、`find_quote()`；禁用語主清單讀 `data/wealth/policy.json`，`ad_extra_phrases` 只放廣告額外用語；R-CP15 個資遮罩；不 import 模型（T-HN-077） |
+| `backend/app/compliance/products.py` | 文件分類與商品核對（F-104、F-106） | `classify_document()`（關鍵字判類型、比對貨架商品名稱與代碼）、`check_product_facts()`（R-CP08 風險等級／幣別／配息／保本／費用不一致、R-CP09 不在貨架）、`product_fact_table()`、`find_mentions()` |
+| `backend/app/compliance/opinion.py` | 複檢、建議結論、修訂稿、版本差異（F-108、F-109、F-111） | `recheck_suggestion()`（建議套回重跑全部規則 → ok／fail）、`suggest_conclusion()`／`conclusion_detail()`（判斷表：未處理或採納後仍在的 BLOCK → 不同意；只剩 WARN → 修改後同意；都沒有 → 同意；不採納不算）、`apply_revisions()`、`diff_versions()`（difflib） |
+| `backend/app/compliance/extract.py` | 文字擷取（F-103） | `extract_pdf()`（pypdf 逐頁）、`extract_docx()`（P1，zipfile）、`split_text()`、`sample_pages()`、`extract_file()`（圖片回空，交給看圖）、`file_kind()`、`has_text()`、fixture 讀取 |
+| `backend/app/compliance/store.py` | 記憶體狀態 | `get_store()`、`ComplianceStore`：`cases()`、`case()`、`create_case()`、`add_version()`、`reg_updates()`、`reg()`、`add_reg()`、`obligation_registry()`、`policy`、`departments`、`notices`、`add_notice()`、`next_finding_id()`、`next_notice_id()`、`banned_phrases`、`shelf`、`reset()`；資料夾 `COMPLIANCE_DIR`（預設 `data/compliance`），檔案不存在當空的 |
 
 ### backend/app/agent/
 
@@ -383,6 +390,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_credit_compliance.py` | T-HN-045、050～052、056 | R-C01～R-C15 每條觸發與不觸發；竄改疑點數字 → R-C03；禁用語與否定；遮罩；規則不 import 模型 |
 | `backend/tests/test_credit_flow.py` | T-HN-039、048～055、057 | 斷網 mock：流程註冊與切換不影響流程 B；CR-001 R-C08 擋 → 降額度 → 審查員 ≥3 題含 high → RM 回覆 → 送審確認卡；CR-002 R-C04 停下不自改 → 同意質押 → R-C05；CR-003 缺件停；審查員呼叫不帶工具、Agent 不能回覆；送審關卡；API 改段落觸發 R-C03／R-C14；沒有完整身分證字號；審查部決定 |
 | `backend/tests/test_home.py` | T-HN-069、070、F-93 | 每個角色海報 3 張且順序照 `ROLE_POSTERS`；KYC 人數、案件數、待審數跟資料自己算的一致；呼叫期間 LLM 閘道沒被呼叫（spy）；斷網照樣成功；假報告／建議書／帳號讓數字跟著變 |
+| `backend/tests/test_compliance_rules.py` | T-HN-073、077 | R-CP01～09、11～15 每條觸發與不觸發、`quote` 是原始文字、頁碼正確；規則程式不 import 模型 |
+| `backend/tests/test_compliance_engine.py` | T-HN-074、078、079、081（程式部分） | 商品核對（仿 CP-001／002／003）、建議複檢、建議結論判斷表、套回修訂與差異 |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock（子行程用暫存帳號檔、先用管理員登入）：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_auth_login.py` | T-HN-058～061、068 | 從路由表自動列出所有 `/api/*`，沒 token 都 401；5 個示範帳號登入與 `/api/me`；鎖定（可替換時鐘）；token 竄改、過期、別的 secret；登入紀錄 10 筆 |
 | `backend/tests/test_auth_account.py` | T-HN-062～064、067 | 改密碼各種錯誤碼；個人資料；帳號管理（403、改角色、重設密碼、最後一位管理員 409、稽核只增不改）；帳號持久與重置 Demo 不影響帳號 |
