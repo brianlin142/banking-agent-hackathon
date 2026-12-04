@@ -117,9 +117,10 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `backend/app/` | 後端 package | |
 | `backend/app/__init__.py` | package 標記 | 空檔 |
-| `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON；`DecisionIn.edits` 帶核對卡改過的值）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409；寫稽核紀錄）、`GET /api/review/queue`（F-28 主管覆核清單，草稿不列）、`POST /api/proposals/{id}/review`（`approve`／`return`，退回必填意見，只能覆核待覆核的；寫稽核紀錄）、`GET /api/proposals/{id}/audit`；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
-| `backend/app/api_cloud.py` | 上傳與 AWS 狀態 API（F-31／F-32 上傳、F-35 狀態列） | `router`（APIRouter）：`POST /api/uploads`（multipart：`file`、`session_id`；回 `file_id`、`kind`、`size`、`sha256`、`url`…，不合規定 400／413）、`GET /api/uploads/{file_id}`（`FileResponse`）、`GET /api/cloud/status`、`POST /api/cloud/status/refresh`；轉出 `clear_uploads`；狀態：完成 |
-| `backend/app/api_credit.py` | 授信 API（流程 A，F-66～F-69） | `router`（APIRouter，前綴 `/api/credit`）：`GET /cases`（案件清單＋目前報告狀態）、`GET /cases/{id}`、`GET /reports/{id}`、`PATCH /reports/{id}/sections/{sid}`（RM 改段落 → 段落檢查 → 自動重檢，該輪標 `trigger`；鎖定或 session 忙碌回 409）、`GET /reports/{id}/review`、`POST /reports/{id}/review/{qid}/answer`（RM 回覆審查員；寫稽核 `answer_review`、重檢）、`GET /queue`（審查部待審清單）、`POST /reports/{id}/decision`（`approve`／`conditional` 要條件／`return` 要意見；只能決定待審的，否則 409；審查部是「林襄理（虛構）」）、`GET /reports/{id}/audit`；報告從 `main.sessions` 找（延遲 import）；狀態：完成 |
+| `backend/app/main.py` | FastAPI 入口與所有路由 | **全站驗證**：`FastAPI(dependencies=[Depends(auth.deps.require_login)])`（鐵律 17；`GET /api/health`、`POST /api/auth/login` 例外；通過後 `request.state.user`＝帳號去掉 pw）；`include_router` 帳號（`api_auth`）、上傳與 AWS、授信、首頁。`POST /api/sessions` 用 `ensure_workflow()` 擋角色不能用的流程（403）；`GET /api/review/queue`、`POST /api/proposals/{id}/review` 限 `WEALTH_REVIEW_ROLES`；`GET /api/wealth/clients` 對理專只列 `advisors.json` 裡自己的客戶。模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON；`DecisionIn.edits` 帶核對卡改過的值）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409；寫稽核紀錄）、`GET /api/review/queue`（F-28 主管覆核清單，草稿不列）、`POST /api/proposals/{id}/review`（`approve`／`return`，退回必填意見，只能覆核待覆核的；寫稽核紀錄）、`GET /api/proposals/{id}/audit`；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
+| `backend/app/api_cloud.py` | 上傳與 AWS 狀態 API（F-31／F-32 上傳、F-35 狀態列） | `router`（APIRouter）：`POST /api/uploads`（multipart：`file`、`session_id`；回 `file_id`、`kind`、`size`、`sha256`、`url`…，不合規定 400／413）、`GET /api/uploads/{file_id}`（`FileResponse`；另外接受 `?access_token=`，`<audio>` 用）、`GET /api/cloud/status`、`POST /api/cloud/status/refresh`；轉出 `clear_uploads`；狀態：完成 |
+| `backend/app/api_auth.py` | 帳號 API（F-82～F-88、F-95） | `router`：`POST /api/auth/login`（錯 5 次鎖 30 秒 → 429＋`retry_after`；帳號不存在與密碼錯同一句）、`GET/PATCH /api/me`（帶 role／perm → 403）、`POST /api/me/password`、`GET /api/me/logins`、`GET /api/users`（名冊不含 Email）、`GET /api/admin/users`、`PATCH /api/admin/users/{id}`（最後一位管理員 409）、`POST /api/admin/users/{id}/reset-password`、`GET /api/admin/audit`；body 用寬鬆 JSON 讀取（不用 pydantic，避免 422 把密碼原樣回傳）；錯誤一律 `{detail:{detail, code}}` |
+| `backend/app/api_credit.py` | 授信 API（流程 A，F-66～F-69） | `router`（APIRouter，前綴 `/api/credit`）：`GET /cases`（案件清單＋目前報告狀態；RM 只列 `rm_id` 是自己的）、`GET /cases/{id}`、`GET /reports/{id}`、`PATCH /reports/{id}/sections/{sid}`（RM 改段落 → 段落檢查 → 自動重檢，該輪標 `trigger`；鎖定或 session 忙碌回 409）、`GET /reports/{id}/review`、`POST /reports/{id}/review/{qid}/answer`（RM 回覆審查員；寫稽核 `answer_review`、重檢）、`GET /queue`（審查部待審清單）、`POST /reports/{id}/decision`（限 `CREDIT_DECISION_ROLES`；`approve`／`conditional` 要條件／`return` 要意見；只能決定待審的，否則 409；審查部是「林襄理（虛構）」）、`GET /reports/{id}/audit`；報告從 `main.sessions` 找（延遲 import）；狀態：完成 |
 | `backend/app/api_home.py` | 首頁 API（F-89） | `router`：`GET /api/home`（呼叫 `home.build_home()`）、`GET /api/home/search?q=`（F-93，沿用 `kb.search` 的 BM25＋代碼比對、不經模型，回段落摘要最多 8 筆；找不到回 `not_found`）；使用者從 `request.state.user`（全站驗證放的）讀，沒有就 401 |
 | `backend/app/home.py` | 首頁資料（F-89，鐵律 19） | `build_home(user, *, wealth, credit, proposals, kb_docs, accounts, tool_count, system, today)`：**只用程式從資料算、不呼叫模型**。海報 8 種（`my_clients`、`proposals`、`review_queue`、`my_cases`、`flags`、`credit_queue`、`latest_rules`、`system`），依 `roles.ROLE_POSTERS` 取 3 張；日期用資料的 `as_of`（今日登入人數例外，用真實日期）；算不出東西時那張改「目前沒有…」、num 0；待辦依角色最多 5 筆；公告依角色（知識庫 `audience`）取生效日最新 5 份；每塊都包 try，壞一塊不影響整頁 |
 | `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`（含 `data_dir`、`kb_dir`、`static_dir`）；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
@@ -133,6 +134,13 @@ FastAPI  backend/app/main.py ─────────────────
 |---|---|---|
 | `backend/app/auth/__init__.py` | package 標記 | |
 | `backend/app/auth/roles.py` | 角色表（正本） | `ROLES`（名稱、部門）、`ROLE_MODULES`（可用模組）、`MODULE_WORKFLOW`、`ROLE_VIEW`（進模組的視角）、`ROLE_POSTERS`（首頁海報順序）、`PERMS`、`WEALTH_REVIEW_ROLES`、`CREDIT_DECISION_ROLES`；`role_name()`、`modules_for()`、`workflows_for()` |
+| `backend/app/auth/passwords.py` | 密碼（照法巴 acct.js） | `hashlib.scrypt` 加 16 bytes 鹽，存 `scrypt$<鹽>$<雜湊>`；`DEFAULT_PASSWORD`（預設密碼常數，只在這裡、測試與文件）；密碼規則（至少 8 字、英文＋數字、不能同目前密碼） |
+| `backend/app/auth/tokens.py` | token | HMAC-SHA256，`v1.<payload>.<簽章>`；payload 只有 user_id 與到期；一般 12 小時、記住我 7 天；`AUTH_SECRET` 沒填 → 隨機產生存 `AUTH_SECRET_FILE`（預設 `data/runtime/auth_secret`） |
+| `backend/app/auth/clock.py` | 可替換時鐘 | `set_clock`、`reset_clock`、`now_iso`（台灣時間）；鎖定與過期測試用 |
+| `backend/app/auth/lockout.py` | 登入鎖定 | 同一 Email 錯 5 次鎖 30 秒，記憶體（重啟就解鎖） |
+| `backend/app/auth/store.py` | 帳號檔 | `ACCOUNTS_FILE`（預設 `data/runtime/accounts.json`，不進 git）；沒檔案時依 `data/auth/demo_accounts.json` 建 5 個示範帳號（預設密碼）；寫檔「暫存檔＋`os.replace`」；登入紀錄最近 10 筆；`list_accounts()`、`get()`、`all_users()`、`pub()`（去掉 pw） |
+| `backend/app/auth/audit.py` | 帳號稽核（只增不改） | `AUTH_AUDIT_LOG`（預設 `data/runtime/auth_audit.jsonl`）；改角色、改權限、改姓名（管理員）、重設密碼；沒有修改或刪除函式 |
+| `backend/app/auth/deps.py` | 驗證依賴 | `require_login`（全站）、`require_roles(*roles)`、`require_admin`、`current_user(request)`、`ensure_workflow(request, wf)`、`api_error(status, code, msg)` |
 
 ### backend/app/agent/
 
@@ -365,7 +373,11 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_credit_compliance.py` | T-HN-045、050～052、056 | R-C01～R-C15 每條觸發與不觸發；竄改疑點數字 → R-C03；禁用語與否定；遮罩；規則不 import 模型 |
 | `backend/tests/test_credit_flow.py` | T-HN-039、048～055、057 | 斷網 mock：流程註冊與切換不影響流程 B；CR-001 R-C08 擋 → 降額度 → 審查員 ≥3 題含 high → RM 回覆 → 送審確認卡；CR-002 R-C04 停下不自改 → 同意質押 → R-C05；CR-003 缺件停；審查員呼叫不帶工具、Agent 不能回覆；送審關卡；API 改段落觸發 R-C03／R-C14；沒有完整身分證字號；審查部決定 |
 | `backend/tests/test_home.py` | T-HN-069、070、F-93 | 每個角色海報 3 張且順序照 `ROLE_POSTERS`；KYC 人數、案件數、待審數跟資料自己算的一致；呼叫期間 LLM 閘道沒被呼叫（spy）；斷網照樣成功；假報告／建議書／帳號讓數字跟著變 |
-| `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
+| `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock（子行程用暫存帳號檔、先用管理員登入）：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
+| `backend/tests/test_auth_login.py` | T-HN-058～061、068 | 從路由表自動列出所有 `/api/*`，沒 token 都 401；5 個示範帳號登入與 `/api/me`；鎖定（可替換時鐘）；token 竄改、過期、別的 secret；登入紀錄 10 筆 |
+| `backend/tests/test_auth_account.py` | T-HN-062～064、067 | 改密碼各種錯誤碼；個人資料；帳號管理（403、改角色、重設密碼、最後一位管理員 409、稽核只增不改）；帳號持久與重置 Demo 不影響帳號 |
+| `backend/tests/test_auth_roles.py` | T-HN-065 | 理專不能建 credit_memo、RM 不能建 wealth_proposal、理專不能覆核、RM 不能做審查部決定；主管、審查部、管理員各自可以（實際跑一輪送出與核准） |
+| `backend/tests/test_auth_secrets.py` | T-HN-066 | 一輪登入、改密碼、重設密碼期間攔 log 與所有回應：沒有明碼、`scrypt$`、`AUTH_SECRET`；帳號檔 pw 都是 `scrypt$`；`git ls-files` 沒有 `data/runtime/` |
 | `backend/tests/test_cloud_guardrails.py` | T-HN-034 | 合規檢查第二層：王建民建議書 GR-OUTPUT 通過、PATCH「穩賺不賠」→ R-W13＋GR-OUTPUT 都 BLOCK；mock 結果對照 `guardrails_demo.json`；禁止用語只讀 `policy.json`；假身分證遮蔽；乾淨文字通過；Stubber：`GUARDRAIL_INTERVENED` 回原因；policy 符合 AWS 長度與格式限制 |
 | `backend/tests/test_cloud_scripts.py` | T-HN-035、036 | Stubber 跑 `aws_setup.py`：`PutPublicAccessBlock` 四項 true、加密、生命週期 1 天、可重複執行、程式沒有公開 ACL；`aws_check.py` 給假憑證：輸出不含憑證值、各狀態正確 |
 | `backend/tests/test_cloud_uploads.py` | T-HN-037 | 副檔名白名單、大小與長度上限、只存在暫存資料夾、重置後刪除；Stubber：Transcribe 轉完（或失敗）都 `DeleteObject`、第二次用快取 |
@@ -390,6 +402,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `data/demo/statement_wang.png` | F-31 示範對帳單 | 虛構（示範證券），王建民的 3 檔基金＋美元活存，demo 上傳用 |
 | `data/demo/fixtures/` | 示範結果 [整批] | `transcript_meeting_wang.json`（王建民面談逐字稿 12 段，`default: true`）、`sentiment_meeting_wang.json`（客戶發言情緒）、`statement_wang.json`（示範對帳單判讀結果，`kind: statement`、`default: true`，match 檔名與圖片 sha256）、`guardrails_demo.json`（4 個案例：禁止用語＋假身分證、拒絕主題、乾淨、注入；T-HN-034 比對 mock 結果）；格式 `{note, kind, match{filenames, sha256}, default, result}`，見 `cloud/fixtures.py` |
 | `data/credit/` | 授信假資料 [整批] | 9 個 JSON（`scripts/generate_credit_data.py`，種子 20261204）：`cases`（CR-001～CR-010）、`borrowers`（B001～B010 補充資料，身分證字號與統編是 FAKE- 格式）、`financials_3y`（2023～2025，2024、2025 營收淨利等於 seed）、`vat_401`、`account_monthly`、`jcic_mock`、`external_mock`、`collateral`、`policy_credit`（門檻、核決層級表、禁用語、AI 聲明） |
+| `data/auth/` | 帳號種子 | |
+| `data/auth/demo_accounts.json` | 5 個示範帳號（F-82，README 14.3.2） | A001 理專、S001 財管主管、RM01 企金 RM、CR01 審查部、ADM01 管理員；Email `*@workbench.demo`、頭像色；**不含密碼**（第一次啟動用預設密碼建 `data/runtime/accounts.json`） |
 | `data/kb_golden.jsonl` | 檢索黃金集（F-15） | 每行一題：`id`、`question`、`doc_id`（應該命中的文件；找不到題是 null）；41 題：38 題有答案（含商品代號題、11 題授信題）、3 題找不到 |
 | `data/kb/` | 文件知識庫 [整批] | 51 份虛構文件 `KB-類別-編號_名稱.md`（財管：內規 POL 5、商品說明書 PROD 24、警語範本 DISC、法規摘要 REG 4、FAQ；授信（對象 rm）：內規 CR 8、產業 IND 5、法規摘要 REG-05～07），只有這個資料夾會被索引。格式見第 3 節 |
 | `data/seed/` | 種子資料 [整批] | 6 個 JSON 檔（`metadata`、`customers`、`accounts`、`transactions`、`loans`、`financials`），由 `python scripts/generate_data.py`（種子 20261203）產生；可手改，但改產生器後要重跑。欄位見第 3 節 |
@@ -607,6 +621,15 @@ FastAPI  backend/app/main.py ─────────────────
 | S3 `uploads/<session>/<file_id>.<ext>`、`transcripts/<session>/<job>.json` | Transcribe 的輸入與輸出 | `AwsTranscribe` 用完立刻刪；bucket 生命週期 1 天兜底 |
 | `data/demo/fixtures/*.json` | 示範結果 | 手寫，只讀 |
 
+**帳號與登入**（F-82～F-88；`data/runtime/` 不進 git，伺服器沒掛 volume，重建容器帳號回預設）：
+
+| 位置 | 內容 | 誰寫 |
+|---|---|---|
+| `data/runtime/accounts.json` | 帳號（欄位見 README 14.3.3；`pw` 是 `scrypt$鹽$雜湊`、`pw_changed_at` null＝預設密碼、`logins` 最近 10 筆） | `auth/store.py`；「重置 Demo」不動它 |
+| `data/runtime/auth_audit.jsonl` | 帳號稽核，只增不改 | `auth/audit.py` |
+| `data/runtime/auth_secret` | `AUTH_SECRET` 沒填時自動產生的密鑰 | `auth/tokens.py` |
+| 瀏覽器 `localStorage`／`sessionStorage` 的 `workbench.token` | token（記住我放 localStorage，否則 sessionStorage）；`workbench.login.last`（上次的 Email）；`workbench.pwNoticeClosed` | `frontend/src/api.ts`、`auth/LoginPage.tsx`、`shell/HomePage.tsx` |
+
 **刻意不存的資料**：對話紀錄、轉帳結果、待確認動作、建議書與授信報告（`session.proposal`）與合規檢查紀錄都不寫檔（稽核紀錄另寫 `data/runtime/audit.jsonl`）、不進資料庫——重啟容器或按「重置 Demo」（`POST /api/reset`）就回到種子狀態，讓 demo 可以重複跑。也不存任何模型金鑰或使用者輸入的個資。
 
 ## 4. 流程
@@ -614,6 +637,7 @@ FastAPI  backend/app/main.py ─────────────────
 ### 4.1 開啟頁面
 
 1. 瀏覽器 `GET /` → `main.py` 掛載的 `StaticFiles`（`frontend/dist/index.html`）。
+1a. （F-84～F-90）`main.tsx` 的 `AuthProvider`：有 token 就 `GET /api/me`；沒登入 → `App.tsx` 顯示 `LoginPage`（`#/login?next=`）→ `POST /api/auth/login` → `setToken()` → 回原本的頁或 `#/home`（`HomePage` → `GET /api/home`）。導覽列進 `#/wealth`／`#/credit` → `WorkbenchPage`（下面 2～3 步就在這裡發生，流程固定、視角由 `me.view` 或管理員的檢視身分決定）。任何 API 回 401 → `authFetch` 清 token、發 `auth:expired` → 回登入頁「登入已過期，請重新登入。」。
 2. `App.tsx` 的 `useEffect`：`api.health()`（`GET /api/health` → `health()`，`get_gateway()` 建 provider）、`api.customers()`（`GET /api/customers` → `store.list_customers()`）、`startSession("P001")`。
 3. `startSession()`：`POST /api/sessions` → `create_session()` → `SessionManager.create()`；再 `GET /api/customers/{id}` → `customer_detail()` 顯示帳戶餘額。
 
@@ -718,6 +742,10 @@ FastAPI  backend/app/main.py ─────────────────
 | `KB_DIR` | 知識庫文件位置；沒填 = `data/kb` | `config.py` → `kb/search._default_kb()` |
 | `KB_CACHE_DIR` | 向量快取位置；沒填 = `data/kb_cache`（不進 git） | `config.py`（F-16，尚未使用） |
 | `BEDROCK_EMBED_MODEL_ID` | Bedrock embedding 模型 ID（F-16，選填；沒填 = 只用兩路召回） | `config.py` → `bedrock_provider.embed()` |
+| `AUTH_SECRET` | token 簽章密鑰（F-83）；沒填 = 自動產生存 `AUTH_SECRET_FILE` | `auth/tokens.py` |
+| `ACCOUNTS_FILE` | 帳號檔；沒填 = `data/runtime/accounts.json`（測試用暫存檔） | `auth/store.py` |
+| `AUTH_AUDIT_LOG` | 帳號稽核；沒填 = `data/runtime/auth_audit.jsonl` | `auth/audit.py` |
+| `AUTH_SECRET_FILE` | 自動產生的 secret 位置；沒填 = `data/runtime/auth_secret` | `auth/tokens.py` |
 | `STATIC_DIR` | 前端 build 位置；沒填 = `frontend/dist` | `config.py` |
 | `DEPLOY_HOST`、`REPO_URL` | 覆寫部署目標 | `scripts/deploy_remote.sh` |
 | `CLOUD_MODE` | `mock`／`aws`；沒填（或寫錯）= `mock` | `cloud/config.py` → `get_cloud()` |
@@ -765,6 +793,9 @@ FastAPI  backend/app/main.py ─────────────────
 | 14. 撰寫與審查角色分離 | `tools/request_ai_review.py`（`REVIEWER_TOOLS=()`，只給唯讀的 `reviewer_view()`）；`tools/answer_review_question.py`（一律拒絕）；回覆只能由 RM 經 `api_credit.answer_question()`；R-C12＋`CreditReport.submit_problems()`（high 沒回覆不能送審）；T-HN-048、049 |
 | 15. 疑點不得隱藏 | `tools/cross_validate.py` 把疑點存進 `recorded_findings`；`credit/compliance.py` R-C03 用 store 重算的疑點比對第 6 段 addresses 與存下的證據數字（竄改就 BLOCK）；T-HN-050 |
 | 16. 借戶資料只用在本案、身分證字號與統編遮罩 | `credit/masking.py`（`mask_obj`；合規結果整份遮罩）；`credit/workbench.report()` 借戶先遮罩；`check_credit_section()` 與 R-C14 擋 `UNMASKED_RE`；授信合規與計算不 import 模型（T-HN-056）；T-HN-052 |
+| 17. 登入後才能用，權限在後端 | `main.py` 的 `FastAPI(dependencies=[Depends(require_login)])`（`auth/deps.py`）；`ensure_workflow()`、`require_roles()`、`require_admin()`；T-HN-058（自動列出全部 `/api/*`）、T-HN-065 |
+| 18. 密碼與 token 不外洩 | `auth/passwords.py`（scrypt）、`auth/store.pub()`（回應不含 pw）、`api_auth.py` 不用 pydantic 回 422；`.gitignore` 的 `data/runtime/`；T-HN-066 |
+| 19. 帳號系統不影響離線 demo | `home.py` 不 import 閘道；`auth/` 只用標準函式庫；T-HN-069（閘道 spy）、T-HN-070（斷網） |
 
 ## 7. 測試與評測
 

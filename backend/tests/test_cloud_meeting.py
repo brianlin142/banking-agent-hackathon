@@ -64,12 +64,16 @@ os.environ.update(LLM_PROVIDER='mock', CLOUD_MODE='mock')
 def blocked(*a, **k): raise OSError('no network')
 socket.socket.connect = blocked; socket.create_connection = blocked; socket.getaddrinfo = blocked
 import tempfile, pathlib
+_auth = tempfile.mkdtemp()  # 帳號檔、稽核、密鑰放暫存（鐵律 17：子程序也要先登入）
+os.environ.update(ACCOUNTS_FILE=_auth + '/accounts.json', AUTH_AUDIT_LOG=_auth + '/audit.jsonl', AUTH_SECRET_FILE=_auth + '/secret')
 from app.cloud import uploads
 uploads.UPLOAD_ROOT = pathlib.Path(tempfile.mkdtemp())
 from fastapi.testclient import TestClient
 from app.main import app
 from app.tools.registry import ToolContext, load_tools
 with TestClient(app) as c:
+    from app.auth.passwords import DEFAULT_PASSWORD
+    c.headers['Authorization'] = 'Bearer ' + c.post('/api/auth/login', json={'email': 'admin@workbench.demo', 'password': DEFAULT_PASSWORD}).json()['token']
     fid = c.post('/api/uploads', files={'file': ('meeting_wang.wav', b'RIFFxxxx', 'audio/wav')}, data={'session_id': 's'}).json()['file_id']
     ctx = ToolContext(store=None, customer_id='W001')
     load_tools()['transcribe_meeting'].handler({'file_id': fid}, ctx)
