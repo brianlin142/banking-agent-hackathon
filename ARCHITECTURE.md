@@ -600,6 +600,15 @@ FastAPI  backend/app/main.py ─────────────────
 | `docs/changes/ClaudeCode指令_20261204_接續完成流程C到F.md` | 12/4 中午的接續指令（程序上當變更文件處理） | 產品方向改成客戶端為主、A～F 當行員後台加分項；同步、盤點中斷子代理、依組員新結構放 C～F、最多 4 個平行子代理、15:00 不開新工作 |
 | `docs/changes/README變更_20261204_客戶端對接.md` | 第十一份變更：客戶端對接 | F-210～F-216、T-HN-126 起、鐵律 28～29；Brian 決定改成把組員程式照抄進來（見 `docs/plan-customer-sync.md`）；實作中 |
 
+### docs/integration/
+
+這個資料夾做什麼：跟組員客戶端 repo 的對接文件。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `docs/integration/` | 對接文件 | |
+| `docs/integration/customer-contract.md` | 給組員的對接約定 | API 前綴 `/api/partner`、hash 路由、樣式限縮、走 LLM 閘道、不放金鑰、紅白外觀 |
+
 ### docs/submission/
 
 這個資料夾做什麼：交件準備（F-09），目前是空白範本。
