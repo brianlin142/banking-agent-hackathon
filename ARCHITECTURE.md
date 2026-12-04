@@ -672,7 +672,20 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `frontend/src/marketing/` | 行銷企劃頁 | |
-| `frontend/src/marketing/MarketingPage.tsx` | 行銷企劃頁 | props：`params`、`view`（advisor／supervisor／admin）；待實作 |
+| `frontend/src/marketing/MarketingPage.tsx` | 行銷企劃頁（F-142） | 三欄：活動清單與商機｜①～⑤ 步驟條、按鈕、下一步提示、步驟卡片｜摘要與 7 步進度；`?campaign=`、`?op=`、`?demo=1`；advisor 企劃、supervisor 確認、admin 兩者 |
+| `frontend/src/marketing/MkLeft.tsx` | 左欄 | 活動清單、商機卡 |
+| `frontend/src/marketing/MkSteps.tsx` | 步驟 ①～③ | 目標、客群條件 chips＋分布長條、漏斗＋名單＋排除清單＋寫理由加回 |
+| `frontend/src/marketing/MkCopy.tsx` | 步驟 ④ 文案 | 法遵狀態、四個通路分頁、預檢卡片、版本歷程 |
+| `frontend/src/marketing/MkLaunch.tsx` | 步驟 ⑤ 落地 | 確認卡（主管）、派發進度、企劃書預覽 |
+| `frontend/src/marketing/MkSummary.tsx` | 右欄 | 摘要、進度清單 |
+| `frontend/src/marketing/AskAi.tsx` | 問 AI 抽屜 | 沿用 `ChatPanel`、`CitationDrawer` |
+| `frontend/src/marketing/LeadTaskMenu.tsx` | 理專客戶清單的結果選單 | 已聯繫／有興趣／不需要＋拒絕行銷 |
+| `frontend/src/marketing/marketingApi.ts` | API | `/api/marketing/*`（`authFetch`、`streamEvents`） |
+| `frontend/src/marketing/adapt.ts` | 回應轉畫面型別 | 同時接受 D1、D2 兩種欄位寫法 |
+| `frontend/src/marketing/types.ts` | 型別 | 畫面用的活動、漏斗、預估、文案、任務 |
+| `frontend/src/marketing/labels.ts` | 中文標籤 | 載入時把流程 D 工具名加進 `StepsPanel.TOOL_LABELS`（只加） |
+| `frontend/src/marketing/mock.ts` | 假資料（`?demo=1`） | MK-001 劇本，狀態存 sessionStorage |
+| `frontend/src/marketing/marketing.css` | 樣式 | class 前綴 `mk-` |
 | `frontend/src/research/` | 投研報告頁 | |
 | `frontend/src/research/ResearchPage.tsx` | 投研報告頁 | 同上；待實作 |
 | `frontend/src/service_qa/` | 客服品質頁 | |
@@ -705,7 +718,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/components/CustomerBar.tsx` | 模組頁副標列（F-08、F-90） | 標題（財管建議書 ／ 理專工作台、主管覆核；授信報告 ／ RM 工作台、審查部；流程 R 個人銀行示範）；流程 R：示範客戶下拉、帳戶餘額；目前 LLM、重置 Demo；管理員的「檢視身分」下拉。流程與身分下拉已拿掉（交給導覽與登入） |
 | `frontend/src/components/CloudStatusBar.tsx` | AWS 狀態列（F-35） | 模型＋S3／Transcribe／Guardrails／Comprehend 各一個燈（綠＝AWS、灰＝示範、紅＝錯誤）、模式說明、「重新檢查」（`POST /api/cloud/status/refresh`）；只在流程 B 顯示 |
 | `frontend/src/components/MeetingPanel.tsx` | 面談紀錄分頁（F-32、F-33、F-37） | 錄音播放；面談紀錄卡（服務標籤、KYC 落差提示、重點附時間、客戶負面情緒段落）；逐字稿（講者是理專／客戶、點時間跳播）；Guardrails INPUT 注入警示、AWS 失敗的 fallback 標示 |
-| `frontend/src/components/WealthClientList.tsx` | 理專客戶清單（F-26） | W001～W010：風險屬性、年齡、高齡標記、KYC 狀態（有效／快到期／過期） |
+| `frontend/src/components/WealthClientList.tsx` | 理專客戶清單（F-26） | W001～W010：風險屬性、年齡、高齡標記、KYC 狀態（有效／快到期／過期）；流程 D 的活動標籤與「⋯」結果選單（`LeadTaskMenu`，沒有任務的客戶畫面不變） |
 | `frontend/src/components/ProposalPanel.tsx` | 建議書分頁（F-26） | 狀態、各段文字（`CitedText`）與資料表、段落檢查問題；可寫段落可編輯 → `PATCH` → 顯示重檢結果（`readOnly` 時不能改）；送出／退回／核准提示（`ReviewNote`）；「列印客戶版」（`printClientVersion()`：body 加 `print-client`，高齡加 `print-large`，只印客戶版摘要）；「匯出 PDF／列印」：`printPageStyle()` 動態產生 `@page` 頁首（客戶、文件編號、狀態）與頁尾（警語）＋頁碼 |
 | `frontend/src/components/ReviewPanel.tsx` | 主管覆核（F-28） | 左：待覆核清單（`/api/review/queue`）；中：建議書唯讀（`ProposalPanel readOnly`）；右：核准／退回（退回必填意見）、合規檢查、稽核紀錄 |
 | `frontend/src/components/CreditCaseList.tsx` | RM 案件清單（F-67） | CR-001～CR-010：借戶、額度、用途、報告狀態 |
