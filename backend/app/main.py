@@ -4,16 +4,19 @@ from __future__ import annotations
 import json
 from typing import Iterator
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .agent import loop
 from .agent.session import SessionManager
+from .api_auth import router as auth_router
 from .api_cloud import clear_uploads, router as cloud_router
 from .api_home import router as home_router
 from .api_credit import router as credit_router
+from .auth.deps import ensure_workflow, require_login, require_roles
+from .auth.roles import WEALTH_REVIEW_ROLES
 from .bank.store import BankError, BankStore
 from .config import load_settings
 from .kb.loader import KBFormatError
@@ -31,7 +34,9 @@ try:
 except (KBFormatError, OSError) as exc:  # 文件格式錯不讓整個服務起不來（demo 穩定優先）；搜尋時會回錯誤
     print(f"[kb] 知識庫載入失敗：{exc}", flush=True)
 
-app = FastAPI(title="banking-agent-hackathon", version="0.1.0")
+# 鐵律 17：全站驗證統一在這裡（GET /api/health、POST /api/auth/login 除外），通過後使用者放 request.state.user
+app = FastAPI(title="banking-agent-hackathon", version="0.1.0", dependencies=[Depends(require_login)])
+app.include_router(auth_router)  # 帳號 API（F-82～F-88）
 app.include_router(cloud_router)  # 上傳與 AWS 狀態 API（F-30～F-35）
 app.include_router(credit_router)  # 流程 A 授信報告 API（F-50～F-70）
 app.include_router(home_router)  # 首頁 API（F-89）
@@ -129,11 +134,12 @@ def _check_customer(workflow_id: str, customer_id: str) -> None:
 
 
 @app.post("/api/sessions")
-def create_session(body: SessionIn) -> dict:
+def create_session(body: SessionIn, request: Request) -> dict:
     try:
         workflow = get_workflow(body.workflow_id)
     except KeyError:
         raise HTTPException(404, f"沒有這個流程：{body.workflow_id}")
+    ensure_workflow(request, workflow.workflow_id)  # F-85：角色不能用這個流程 → 403（沒給 workflow_id 的預設流程也檢查）
     _check_customer(workflow.workflow_id, body.customer_id)
     session = sessions.create(body.customer_id, workflow.workflow_id)
     return {"session_id": session.session_id, "workflow_id": workflow.workflow_id}
@@ -204,9 +210,14 @@ def _client_row(ws, c: dict) -> dict:
 
 
 @app.get("/api/wealth/clients")
-def wealth_clients() -> list[dict]:
+def wealth_clients(request: Request) -> list[dict]:
     ws = _wealth()
-    return [_client_row(ws, c) for c in ws.clients()]
+    clients = ws.clients()
+    user = getattr(request.state, "user", None) or {}
+    if user.get("role") == "advisor":  # F-85：理專只看 advisors.json 裡自己的客戶
+        mine = next((a.get("client_ids", []) for a in ws.advisors() if a.get("advisor_id") == user.get("user_id")), [])
+        clients = [c for c in clients if c["customer_id"] in mine]
+    return [_client_row(ws, c) for c in clients]
 
 
 @app.get("/api/wealth/clients/{customer_id}")
@@ -294,14 +305,14 @@ def _queue_row(p) -> dict:
             "warns": check.get("warns", [])}
 
 
-@app.get("/api/review/queue")
+@app.get("/api/review/queue", dependencies=[Depends(require_roles(*WEALTH_REVIEW_ROLES))])
 def review_queue() -> list[dict]:
     """F-28 主管覆核清單：已送出、已核准、已退回的建議書（草稿不列），待覆核排前面。"""
     rows = [_queue_row(p) for p in sessions.proposals() if p.status != "draft" and getattr(p, "kind", "") != "credit"]
     return sorted(rows, key=lambda r: (r["status"] != "pending_review", r["submitted_at"]), reverse=False)
 
 
-@app.post("/api/proposals/{proposal_id}/review")
+@app.post("/api/proposals/{proposal_id}/review", dependencies=[Depends(require_roles(*WEALTH_REVIEW_ROLES))])
 def review_proposal(proposal_id: str, body: ReviewIn) -> dict:
     """F-28 主管核准或退回（退回一定要有意見）；寫進稽核紀錄。退回後建議書解鎖，意見顯示給理專與 Agent。"""
     from .wealth import audit

@@ -3,7 +3,7 @@
 | 方法 | 路徑 | 用途 |
 |---|---|---|
 | POST | /api/uploads | 上傳檔案（multipart：file、session_id），回 file_id、種類、大小、sha256 |
-| GET | /api/uploads/{file_id} | 取回檔案（前端播放音檔、顯示圖片） |
+| GET | /api/uploads/{file_id} | 取回檔案（前端播放音檔、顯示圖片）；可用 `?access_token=` 代替標頭 |
 | GET | /api/cloud/status | 每個 AWS 服務的模式與狀態（綠＝AWS 即時、灰＝示範、紅＝錯誤） |
 | POST | /api/cloud/status/refresh | 重新檢查（aws 模式才會連 AWS） |
 """
@@ -31,7 +31,8 @@ def upload_file(file: UploadFile = File(...), session_id: str = Form("")) -> dic
 
 
 @router.get("/api/uploads/{file_id}")
-def download_file(file_id: str) -> FileResponse:
+def download_file(file_id: str, access_token: str | None = None) -> FileResponse:
+    """`<audio>` 不能帶標頭：這一支另外接受 `?access_token=<token>`（驗證在 auth/deps.py 的 require_login 統一做）。"""
     try:
         meta = get_upload(file_id)
     except UploadError as exc:

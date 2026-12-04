@@ -5,8 +5,11 @@ RM 回覆審查員問題只能走這裡（鐵律 14：撰寫 Agent 的 answer_re
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
+
+from .auth.deps import require_roles
+from .auth.roles import CREDIT_DECISION_ROLES
 
 router = APIRouter(prefix="/api/credit")
 REVIEW_DEPT = "審查部 林襄理（虛構）"
@@ -41,12 +44,15 @@ def _recheck(session, trigger: str) -> dict | None:
 
 
 @router.get("/cases")
-def cases() -> list[dict]:
+def cases(request: Request) -> list[dict]:
     from .credit.crossval import cross_validate
     store = _store()
     reports = {getattr(p, "case_id", None): p for p in _sessions().proposals() if getattr(p, "kind", "") == "credit"}
     rows = []
+    user = getattr(request.state, "user", None) or {}
     for c in store.cases():
+        if user.get("role") == "rm" and c.get("rm_id") != user.get("user_id"):
+            continue  # F-85：RM 只看 rm_id 是自己的案件
         b = store.borrower(c["customer_id"])
         try:
             cv = cross_validate(store, c["case_id"])
@@ -174,7 +180,7 @@ def queue() -> list[dict]:
     return sorted(rows, key=lambda x: (x["status"] != "pending_review", x["submitted_at"]))
 
 
-@router.post("/reports/{report_id}/decision")
+@router.post("/reports/{report_id}/decision", dependencies=[Depends(require_roles(*CREDIT_DECISION_ROLES))])
 def decision(report_id: str, body: DecisionIn) -> dict:
     """F-70（P1）審查部核准、附條件核准（必填條件）、退件（必填意見）；寫進只增不改的稽核紀錄。AI 不能走這裡（鐵律 13）。"""
     from .wealth import audit
