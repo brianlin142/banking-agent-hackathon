@@ -28,9 +28,12 @@ def now_text() -> str:
     return dt.datetime.now(TW).replace(tzinfo=None).isoformat(timespec="seconds")
 
 
-def append(actor: str, action: str, proposal_id: str, detail: dict | None = None) -> dict:
+def append(actor: str, action: str, proposal_id: str, detail: dict | None = None, actor_id: str | None = None) -> dict:
+    """actor＝顯示用姓名；actor_id＝登入帳號（F-94，舊紀錄沒有這個欄位）。"""
     entry = {"at": now_text(), "actor": actor, "action": action,
              "proposal_id": proposal_id, "detail": detail or {}}
+    if actor_id:
+        entry["actor_id"] = actor_id
     with _lock:
         _entries.append(entry)
         try:

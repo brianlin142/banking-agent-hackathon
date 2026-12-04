@@ -15,7 +15,7 @@ from .api_auth import router as auth_router
 from .api_cloud import clear_uploads, router as cloud_router
 from .api_home import router as home_router
 from .api_credit import router as credit_router
-from .auth.deps import ensure_workflow, require_login, require_roles
+from .auth.deps import ensure_workflow, request_actor, require_login, require_roles
 from .auth.roles import WEALTH_REVIEW_ROLES
 from .bank.store import BankError, BankStore
 from .config import load_settings
@@ -142,20 +142,23 @@ def create_session(body: SessionIn, request: Request) -> dict:
     ensure_workflow(request, workflow.workflow_id)  # F-85：角色不能用這個流程 → 403（沒給 workflow_id 的預設流程也檢查）
     _check_customer(workflow.workflow_id, body.customer_id)
     session = sessions.create(body.customer_id, workflow.workflow_id)
+    session.actor = getattr(request.state, "user", None)  # F-94：工具（送出覆核／送審）寫稽核用
     return {"session_id": session.session_id, "workflow_id": workflow.workflow_id}
 
 
 @app.post("/api/chat")
-def chat(body: ChatIn) -> StreamingResponse:
+def chat(body: ChatIn, request: Request) -> StreamingResponse:
     if not body.message.strip():
         raise HTTPException(400, "訊息是空的")
     session = _session(body.session_id)
+    session.actor = getattr(request.state, "user", None)
     return _stream(session, lambda: loop.run_turn(store, session, body.message.strip()))
 
 
 @app.post("/api/actions/{action_id}")
-def decide(action_id: str, body: DecisionIn) -> StreamingResponse:
+def decide(action_id: str, body: DecisionIn, request: Request) -> StreamingResponse:
     session = _session(body.session_id)
+    session.actor = getattr(request.state, "user", None)
     return _stream(session, lambda: loop.resume(store, session, action_id, body.approve, body.edits))
 
 
@@ -251,7 +254,7 @@ def get_proposal(proposal_id: str) -> dict:
 
 
 @app.patch("/api/proposals/{proposal_id}/sections/{section_id}")
-def patch_section(proposal_id: str, section_id: str, body: SectionIn) -> dict:
+def patch_section(proposal_id: str, section_id: str, body: SectionIn, request: Request) -> dict:
     """理專直接改建議書文字 → 重跑這段的檢查與整份合規檢查（F-26、T-HN-028）。"""
     from .tools.check_compliance import run_check
     from .tools.write_section import apply_text
@@ -277,9 +280,10 @@ def patch_section(proposal_id: str, section_id: str, body: SectionIn) -> dict:
         p.refresh_generated(ws)
         from .wealth import audit
         from .wealth.workbench import ADVISOR_NAME
-        audit.append(ADVISOR_NAME, "edit_section", p.proposal_id,
+        name, uid = request_actor(request, ADVISOR_NAME)
+        audit.append(name, "edit_section", p.proposal_id,
                      {"section_id": section_id, "check_round": (check or {}).get("round"),
-                      "block_count": (check or {}).get("block_count")})
+                      "block_count": (check or {}).get("block_count")}, actor_id=uid)
         return {"section": saved, "compliance": check, "proposal": p.public()}
     finally:
         session.lock.release()
@@ -313,7 +317,7 @@ def review_queue() -> list[dict]:
 
 
 @app.post("/api/proposals/{proposal_id}/review", dependencies=[Depends(require_roles(*WEALTH_REVIEW_ROLES))])
-def review_proposal(proposal_id: str, body: ReviewIn) -> dict:
+def review_proposal(proposal_id: str, body: ReviewIn, request: Request) -> dict:
     """F-28 主管核准或退回（退回一定要有意見）；寫進稽核紀錄。退回後建議書解鎖，意見顯示給理專與 Agent。"""
     from .wealth import audit
     session = _proposal_session(proposal_id)
@@ -330,12 +334,13 @@ def review_proposal(proposal_id: str, body: ReviewIn) -> dict:
     if not session.lock.acquire(blocking=False):
         raise HTTPException(409, "這份建議書正在處理中，請稍後再試")
     try:
-        decision = {"decision": body.decision, "comment": comment, "reviewer": REVIEWER_NAME,
+        name, uid = request_actor(request, REVIEWER_NAME)
+        decision = {"decision": body.decision, "comment": comment, "reviewer": name,
                     "reviewed_at": audit.now_text()}
         p.status = "approved" if body.decision == "approve" else "returned"
         p.review = {**p.review, **decision}
         p.review_history.append(dict(decision))
-        audit.append(REVIEWER_NAME, body.decision, p.proposal_id, {"comment": comment})
+        audit.append(name, body.decision, p.proposal_id, {"comment": comment}, actor_id=uid)
         p.refresh_generated(_wealth())
         return {"proposal": p.public(), "audit": audit.entries(p.proposal_id)}
     finally:

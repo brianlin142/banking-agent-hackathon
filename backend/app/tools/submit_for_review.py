@@ -37,11 +37,13 @@ def describe_action(args: dict, ctx: ToolContext) -> dict:
 def handler(args: dict, ctx: ToolContext) -> dict:
     p = _gate(ctx)
     from ..wealth import audit
+    from ..auth.deps import actor_of
+    name, uid = actor_of(getattr(ctx.session, "actor", None), wb.ADVISOR_NAME)  # F-94
     p.status = "pending_review"
-    p.review = {"submitted_by": wb.ADVISOR_NAME, "note": args.get("note", ""),
+    p.review = {"submitted_by": name, "note": args.get("note", ""),
                 "submitted_at": audit.now_text()}
-    audit.append(wb.ADVISOR_NAME, "submit", p.proposal_id,
-                 {"plan_id": p.recommended_plan_id, "check_round": (p.latest_check or {}).get("round")})
+    audit.append(name, "submit", p.proposal_id,
+                 {"plan_id": p.recommended_plan_id, "check_round": (p.latest_check or {}).get("round")}, actor_id=uid)
     return {"status": "submitted", "proposal_id": p.proposal_id, "proposal_status": p.status,
             "_events": [wb.updated_event(p, ["cover"])]}
 

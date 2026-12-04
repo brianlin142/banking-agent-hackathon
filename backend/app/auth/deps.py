@@ -101,3 +101,14 @@ def ensure_workflow(request: Request, workflow_id: str) -> None:
     module = next((m for m, w in MODULE_WORKFLOW.items() if w == workflow_id), None)
     roles = [r for r, mods in ROLE_MODULES.items() if module in mods] or ["admin"]
     raise forbidden_roles(roles)
+
+
+def actor_of(user: dict | None, fallback: str) -> tuple[str, str | None]:
+    """F-94：稽核紀錄的操作者（姓名, user_id）；沒有登入資訊（例如測試直接呼叫工具）時用原本的固定姓名。"""
+    if isinstance(user, dict) and user.get("user_id"):
+        return user.get("name") or fallback, user["user_id"]
+    return fallback, None
+
+
+def request_actor(request, fallback: str) -> tuple[str, str | None]:
+    return actor_of(getattr(request.state, "user", None), fallback)

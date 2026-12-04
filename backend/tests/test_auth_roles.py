@@ -124,3 +124,19 @@ def test_T_HN_065_lists_filtered_by_owner(as_user, monkeypatch):
     monkeypatch.setattr(type(cs), "cases", lambda self: other)
     assert [c["case_id"] for c in rm.get("/api/credit/cases").json()] == [all_cases[0]]
     assert len(reviewer.get("/api/credit/cases").json()) == len(all_cases)
+
+
+# ---- F-94（P1）：稽核紀錄記上操作的行員（舊欄位不變，只多 actor_id）----
+def test_F94_audit_records_logged_in_user(client, no_network):
+    from app.main import sessions
+    from conftest import events_of, login_as
+    login_as(client, "RM01")
+    sid = client.post("/api/sessions", json={"customer_id": "CR-001", "workflow_id": "credit_memo"}).json()["session_id"]
+    events_of(client.post("/api/chat", json={"session_id": sid, "message": "幫我做這件的授信報告"}))
+    r = sessions.get(sid).proposal
+    q = next(x for x in r.review_questions if x["severity"] == "high")
+    res = client.post(f"/api/credit/reports/{r.report_id}/review/{q['question_id']}/answer", json={"answer": "已補他行存摺（模擬）"})
+    assert res.status_code == 200, res.text
+    entry = [e for e in client.get(f"/api/credit/reports/{r.report_id}/audit").json() if e["action"] == "answer_review"][-1]
+    assert entry["actor_id"] == "RM01" and entry["actor"] == "陳經理（虛構）"
+    assert {"at", "actor", "action", "proposal_id", "detail"} <= set(entry)

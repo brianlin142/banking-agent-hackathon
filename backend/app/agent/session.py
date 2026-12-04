@@ -33,6 +33,8 @@ class Session:
     turn_passages: dict[str, dict[str, Any]] = field(default_factory=dict)
     # 流程 B 的建議書（app.wealth.proposal.Proposal）；其他流程是 None
     proposal: Any = None
+    # F-94：目前操作的登入帳號（request.state.user，不含 pw）；工具寫稽核時用
+    actor: Any = None
     doc_extractions: dict[str, Any] = field(default_factory=dict)   # F-31：file_id → 模型抽出的結果（確認前）
     external_holdings: list[dict[str, Any]] = field(default_factory=list)  # F-31：理專確認後的他行持有部位
     lock: threading.Lock = field(default_factory=threading.Lock)

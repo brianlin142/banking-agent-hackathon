@@ -8,7 +8,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from .auth.deps import require_roles
+from .auth.deps import request_actor, require_roles
 from .auth.roles import CREDIT_DECISION_ROLES
 
 router = APIRouter(prefix="/api/credit")
@@ -97,7 +97,7 @@ class SectionIn(BaseModel):
 
 
 @router.patch("/reports/{report_id}/sections/{section_id}")
-def patch_section(report_id: str, section_id: str, body: SectionIn) -> dict:
+def patch_section(report_id: str, section_id: str, body: SectionIn, request: Request) -> dict:
     """RM 直接改報告文字 → 段落檢查 → 自動重跑合規檢查（同流程 B 的 F-26）。"""
     from .credit.report import WRITABLE
     from .tools.write_section import apply_text
@@ -115,8 +115,9 @@ def patch_section(report_id: str, section_id: str, body: SectionIn) -> dict:
         saved = apply_text(r, _store(), section_id, body.text,
                            body.addresses if body.addresses is not None else section.addresses, "rm")
         check = _recheck(session, "RM 改段落")
-        audit.append(r.rm_name, "edit_section", r.report_id, {"section_id": section_id,
-                                                               "check_round": (check or {}).get("round")})
+        name, uid = request_actor(request, r.rm_name)
+        audit.append(name, "edit_section", r.report_id, {"section_id": section_id,
+                                                         "check_round": (check or {}).get("round")}, actor_id=uid)
         r.refresh_generated()
         return {"section": saved, "compliance": check, "proposal": r.public()}
     finally:
@@ -133,7 +134,7 @@ class AnswerIn(BaseModel):
 
 
 @router.post("/reports/{report_id}/review/{question_id}/answer")
-def answer_question(report_id: str, question_id: str, body: AnswerIn) -> dict:
+def answer_question(report_id: str, question_id: str, body: AnswerIn, request: Request) -> dict:
     """RM 回覆一題（只有這條路能回覆，鐵律 14）→ 寫進第 14 段與稽核紀錄 → 重跑合規檢查（R-C12）。"""
     from .wealth import audit
     session = _report_session(report_id)
@@ -149,8 +150,9 @@ def answer_question(report_id: str, question_id: str, body: AnswerIn) -> dict:
     if not session.lock.acquire(blocking=False):
         raise HTTPException(409, "Agent 正在處理這份報告，請稍後再回覆")
     try:
-        q["answer"], q["answered_at"], q["answered_by"] = answer, audit.now_text(), r.rm_name
-        audit.append(r.rm_name, "answer_review", r.report_id, {"question_id": question_id, "severity": q["severity"]})
+        name, uid = request_actor(request, r.rm_name)
+        q["answer"], q["answered_at"], q["answered_by"] = answer, audit.now_text(), name
+        audit.append(name, "answer_review", r.report_id, {"question_id": question_id, "severity": q["severity"]}, actor_id=uid)
         check = _recheck(session, "RM 回覆審查員")
         r.refresh_generated()
         return {"question": q, "compliance": check, "proposal": r.public()}
@@ -181,7 +183,7 @@ def queue() -> list[dict]:
 
 
 @router.post("/reports/{report_id}/decision", dependencies=[Depends(require_roles(*CREDIT_DECISION_ROLES))])
-def decision(report_id: str, body: DecisionIn) -> dict:
+def decision(report_id: str, body: DecisionIn, request: Request) -> dict:
     """F-70（P1）審查部核准、附條件核准（必填條件）、退件（必填意見）；寫進只增不改的稽核紀錄。AI 不能走這裡（鐵律 13）。"""
     from .wealth import audit
     session = _report_session(report_id)
@@ -199,12 +201,13 @@ def decision(report_id: str, body: DecisionIn) -> dict:
     if not session.lock.acquire(blocking=False):
         raise HTTPException(409, "這份報告正在處理中，請稍後再試")
     try:
+        name, uid = request_actor(request, REVIEW_DEPT)
         d = {"decision": {"approve": "approved", "conditional": "conditional", "return": "returned"}[body.decision],
-             "comment": comment, "conditions": conditions, "reviewer": REVIEW_DEPT, "reviewed_at": audit.now_text()}
+             "comment": comment, "conditions": conditions, "reviewer": name, "reviewed_at": audit.now_text()}
         r.status = d["decision"]
         r.review = {**r.review, **d}
         r.review_history.append(dict(d))
-        audit.append(REVIEW_DEPT, body.decision, r.report_id, {"comment": comment, "conditions": conditions})
+        audit.append(name, body.decision, r.report_id, {"comment": comment, "conditions": conditions}, actor_id=uid)
         r.refresh_generated()
         return {"proposal": r.public(), "audit": audit.entries(r.report_id)}
     finally:
