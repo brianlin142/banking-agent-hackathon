@@ -91,3 +91,14 @@ export function IconArrow({ dir, size = 22 }: { dir: "prev" | "next"; size?: num
     </svg>
   );
 }
+
+/** 首頁搜尋框的放大鏡（F-93） */
+export function IconSearch({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={2}
+      strokeLinecap="round" aria-hidden="true">
+      <circle cx="8.5" cy="8.5" r="5.5" />
+      <path d="m13 13 4 4" />
+    </svg>
+  );
+}

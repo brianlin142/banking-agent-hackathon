@@ -227,3 +227,16 @@ def test_T_HN_070_home_works_offline(no_network, home_client, gateway_spy):
         assert r.status_code == 200, r.text
         assert len(r.json()["posters"]) == 3
     assert gateway_spy == []
+
+
+# ---- F-93 首頁搜尋框（P1）：沿用知識庫檢索、不經模型、找不到就說找不到 ----
+def test_F93_home_search_uses_kb_without_llm(no_network, home_client, gateway_spy):
+    r = home_client.get("/api/home/search", params={"q": "週轉金"}, headers={"x-test-role": "rm"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "ok" and body["results"]
+    row = body["results"][0]
+    assert row["id"].startswith(row["doc_id"]) and row["snippet"]
+    miss = home_client.get("/api/home/search", params={"q": "黃金存摺"}, headers={"x-test-role": "advisor"}).json()
+    assert miss["status"] == "not_found" and miss["results"] == []
+    assert home_client.get("/api/home/search", params={"q": "週轉金"}).status_code == 401

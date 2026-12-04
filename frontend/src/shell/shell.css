@@ -155,3 +155,25 @@
   .home-features { margin-top: 20px; }
   .home-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* F-92 預設密碼提醒 */
+.home-pwnotice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 18px; background: var(--warn-soft); color: var(--warn); font-size: 0.9rem; }
+.home-pwnotice a { color: var(--brand); font-weight: 600; margin: 0 2px; }
+.home-pwnotice button { border: 0; background: none; color: var(--warn); font-size: 1rem; }
+
+/* F-93 首頁搜尋框 */
+.home-search { margin: 0 0 22px; }
+.home-search-box { display: flex; align-items: center; gap: 10px; background: var(--brand-tint); border: 1px solid #F3B5B7; border-radius: 999px; padding: 6px 6px 6px 18px; color: var(--brand); }
+.home-search-box input { flex: 1; border: 0; background: none; font: inherit; font-size: 1rem; padding: 8px 0; outline: none; color: var(--ink); }
+.home-search-box button { border: 0; background: var(--brand); color: #fff; border-radius: 999px; padding: 8px 22px; }
+.home-search-box button:hover:not(:disabled) { background: var(--brand-dark); }
+.home-search-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.home-search-tags button { border: 1px solid var(--brand); color: var(--brand); background: #fff; border-radius: 999px; padding: 3px 14px; font-size: 0.85rem; }
+.home-search-tags button:hover { background: var(--brand-tint); }
+.home-search-res { margin-top: 12px; background: var(--panel); border-radius: 16px; box-shadow: var(--card-shadow); padding: 6px; }
+.home-search-row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 12px; border-radius: 10px; }
+.home-search-row:hover { background: var(--brand-tint); }
+.home-search-t { display: block; font-weight: 600; }
+.home-search-t small { font-weight: 400; color: var(--muted); }
+.home-search-t code { margin-left: 8px; font-size: 0.75rem; color: var(--brand); }
+.home-search-s { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 2px; }

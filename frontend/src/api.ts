@@ -17,7 +17,7 @@ import type {
   WealthClient,
   Workflow,
 } from "./types";
-import type { AdminUserRow, AuthAuditEntry, HomeData, LoginRecord, LoginResult, Me, User, UserBrief } from "./auth/types";
+import type { AdminUserRow, AuthAuditEntry, HomeData, HomeSearchResult, LoginRecord, LoginResult, Me, User, UserBrief } from "./auth/types";
 
 // ---- F-84：token（記住我＝localStorage，否則 sessionStorage；不用 cookie）----
 export const TOKEN_KEY = "workbench.token";
@@ -159,6 +159,7 @@ export const api = {
     authFetch(`/api/admin/users/${encodeURIComponent(userId)}/reset-password`, { method: "POST" }).then((r) => json<AdminUserRow>(r)),
   adminAudit: () => authFetch("/api/admin/audit").then((r) => json<AuthAuditEntry[]>(r)),
   home: () => authFetch("/api/home").then((r) => json<HomeData>(r)),
+  homeSearch: (q: string) => authFetch(`/api/home/search?q=${encodeURIComponent(q)}`).then((r) => json<HomeSearchResult>(r)),
 };
 
 /** POST 之後逐行讀 NDJSON 事件，每讀到一個就呼叫 onEvent（步驟面板即時更新）。 */

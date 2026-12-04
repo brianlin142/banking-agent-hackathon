@@ -106,3 +106,20 @@ export interface HomeData {
   todos: HomeTodo[];
   notices: HomeNotice[];
 }
+
+/** GET /api/home/search（F-93） */
+export interface HomeSearchRow {
+  id: string;
+  doc_id: string;
+  title: string;
+  category: string;
+  section: string;
+  effective_date: string;
+  snippet: string;
+}
+
+export interface HomeSearchResult {
+  query: string;
+  status: "ok" | "not_found";
+  results: HomeSearchRow[];
+}

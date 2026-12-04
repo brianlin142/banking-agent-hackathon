@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import type { HomeData, ModuleId, Poster, PosterBar } from "../auth/types";
+import type { HomeData, HomeSearchResult, ModuleId, Poster, PosterBar } from "../auth/types";
 import { href, navigate, type RouteName } from "../router";
-import { IconAccount, IconAdmin, IconArrow, IconCredit, IconKb, IconLock, IconProposal } from "./Icons";
+import { IconAccount, IconAdmin, IconArrow, IconCredit, IconKb, IconLock, IconProposal, IconSearch } from "./Icons";
 import { goLink, MODULE_NEED } from "./nav";
 
 const AUTO_MS = 8000; // 8 秒自動換頁（工程預設）
@@ -109,6 +109,67 @@ function Carousel({ posters, hello }: { posters: Poster[]; hello: string }) {
   );
 }
 
+const KEYWORDS = ["高齡客戶", "KYC 到期", "核決權限", "週轉金", "利害關係人", "手續費"]; // F-93 常用關鍵字（工程預設）
+const PW_NOTICE_KEY = "workbench.pwNoticeClosed";
+
+/** F-93 首頁搜尋框：搜知識庫（不經模型），點結果到知識庫頁並標亮那一段 */
+function HomeSearch() {
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState<HomeSearchResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const run = (text: string) => {
+    const t = text.trim();
+    setQ(text);
+    if (!t) return setRes(null);
+    setBusy(true);
+    setErr("");
+    api.homeSearch(t).then(setRes).catch((e: Error) => setErr(e.message)).finally(() => setBusy(false));
+  };
+  return (
+    <section className="home-search" aria-label="搜尋知識庫">
+      <form className="home-search-box" onSubmit={(e) => { e.preventDefault(); run(q); }}>
+        <IconSearch />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="我想了解…（搜尋銀行內規、商品與法規文件）" aria-label="搜尋知識庫" />
+        <button type="submit" disabled={busy}>{busy ? "搜尋中…" : "搜尋"}</button>
+      </form>
+      <div className="home-search-tags">
+        {KEYWORDS.map((k) => (
+          <button type="button" key={k} onClick={() => run(k)}>{k}</button>
+        ))}
+      </div>
+      {err && <div className="home-empty">{err}</div>}
+      {res && (
+        <div className="home-search-res">
+          {res.results.length ? (
+            res.results.map((r) => (
+              <button type="button" key={r.id} className="home-search-row" onClick={() => navigate("kb", { doc: r.doc_id, hl: r.id })}>
+                <span className="home-search-t">{r.title}<small>{r.section ? `・${r.section}` : ""}</small><code>{r.id}</code></span>
+                <span className="home-search-s">{r.snippet}</span>
+              </button>
+            ))
+          ) : (
+            <div className="home-empty">示範銀行的文件中沒有找到「{res.query}」相關的內容</div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** F-92 預設密碼提醒：這次登入關掉就不再顯示 */
+function PasswordNotice() {
+  const { me } = useAuth();
+  const [closed, setClosed] = useState(() => sessionStorage.getItem(PW_NOTICE_KEY) === me?.user_id);
+  if (!me || me.pw_changed_at || closed) return null;
+  return (
+    <div className="home-pwnotice" role="status">
+      <span>你還在使用預設密碼，建議到<a href={href("account", { section: "password" })}>個人帳戶</a>修改</span>
+      <button type="button" aria-label="關閉" onClick={() => { sessionStorage.setItem(PW_NOTICE_KEY, me.user_id); setClosed(true); }}>✕</button>
+    </div>
+  );
+}
+
 export function HomePage() {
   const { me, can } = useAuth();
   const [data, setData] = useState<HomeData | null>(null);
@@ -125,6 +186,7 @@ export function HomePage() {
 
   return (
     <div className="home">
+      <PasswordNotice />
       {data && data.posters.length > 0 ? (
         <Carousel posters={data.posters} hello={hello} />
       ) : (
@@ -140,6 +202,7 @@ export function HomePage() {
       )}
 
       <div className="home-wrap">
+        {can("kb") && <HomeSearch />}
         <section className="home-features" aria-label="功能入口">
           {features.map((f) => {
             const ok = can(f.module);
