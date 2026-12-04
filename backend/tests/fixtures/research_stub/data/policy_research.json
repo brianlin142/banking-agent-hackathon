@@ -1,0 +1,13 @@
+{"note": "工程預設與示範內規（E2 測試替身）",
+ "move_sigma": 2, "lookback_months": 60, "max_revision_rounds": 3,
+ "review_questions": {"min": 3, "max": 6},
+ "forecast_patterns": ["目標價", "上看", "將漲到", "將跌到", "點位", "可望突破", "高點將達"],
+ "certainty_phrases": ["必定", "一定會", "保證", "穩賺", "無風險"],
+ "internal_phrases": ["我們要推", "主推", "話術", "業績"],
+ "max_sentence_chars": 80,
+ "required_disclaimers": [
+  {"id": "D1", "text": "本報告為示範銀行研究部內部研究意見，僅供參考，不構成投資建議或要約。"},
+  {"id": "D2", "text": "資料來源：示範市場資料（模擬）、示範新聞與總經資料（虛構）。"},
+  {"id": "D3", "text": "資料基準日：2026-11-30。"},
+  {"id": "D4", "text": "本報告由 AI 輔助撰寫，經研究員審閱、研究主管核准發布。"}
+ ]}
