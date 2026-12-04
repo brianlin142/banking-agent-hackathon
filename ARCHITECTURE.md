@@ -80,7 +80,7 @@ FastAPI  backend/app/main.py ─────────────────
 ├── data/kb/ + data/kb_golden.jsonl     虛構財管文件 35 份＋檢索黃金集 30 題
 ├── data/demo/ (+ fixtures/)           示範對帳單圖片；AWS 服務與看圖的示範結果（逐字稿、Guardrails、情緒、對帳單），mock 與 aws 失敗備援用
 ├── docs/ (+ changes/, submission/)     計畫、初始化指令、變更文件、交件範本
-├── frontend/ (+ public/, src/, src/auth/, src/components/) React 前端
+├── frontend/ (+ public/, src/, src/auth/, src/shell/, src/components/) React 前端
 └── scripts/                            產生器、檢查、部署
 ```
 
@@ -120,6 +120,8 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/app/main.py` | FastAPI 入口與所有路由 | 模組層級建立 `settings`、`store`（BankStore）、`sessions`（SessionManager），並呼叫 `get_kb()` 預先載入知識庫（格式錯只印警告、不擋啟動）。路由：`GET /api/health`、`GET /api/customers`、`GET /api/customers/{id}`、`POST /api/sessions`、`POST /api/chat`（NDJSON）、`POST /api/actions/{action_id}`（NDJSON；`DecisionIn.edits` 帶核對卡改過的值）、`POST /api/reset`、`GET /api/kb/docs`、`GET /api/kb/docs/{doc_id}`（F-17，全文＋段落 id 清單）、`GET /api/workflows`（F-19）、`GET /api/wealth/clients`（年齡、高齡、KYC 狀態）、`GET /api/wealth/clients/{id}`、`GET /api/wealth/products`、`GET /api/proposals/{id}`、`PATCH /api/proposals/{id}/sections/{section_id}`（理專改段落 → 段落檢查 → 自動重跑合規檢查；session 忙碌時回 409；寫稽核紀錄）、`GET /api/review/queue`（F-28 主管覆核清單，草稿不列）、`POST /api/proposals/{id}/review`（`approve`／`return`，退回必填意見，只能覆核待覆核的；寫稽核紀錄）、`GET /api/proposals/{id}/audit`；`POST /api/sessions` 可帶 `workflow_id`（流程 B 用財管客戶 W001～W010）；`/` 掛前端靜態檔（沒 build 時顯示說明頁）。`_stream()` 在串流裡取 session 鎖，同一 session 同時只處理一個請求；狀態：完成 |
 | `backend/app/api_cloud.py` | 上傳與 AWS 狀態 API（F-31／F-32 上傳、F-35 狀態列） | `router`（APIRouter）：`POST /api/uploads`（multipart：`file`、`session_id`；回 `file_id`、`kind`、`size`、`sha256`、`url`…，不合規定 400／413）、`GET /api/uploads/{file_id}`（`FileResponse`）、`GET /api/cloud/status`、`POST /api/cloud/status/refresh`；轉出 `clear_uploads`；狀態：完成 |
 | `backend/app/api_credit.py` | 授信 API（流程 A，F-66～F-69） | `router`（APIRouter，前綴 `/api/credit`）：`GET /cases`（案件清單＋目前報告狀態）、`GET /cases/{id}`、`GET /reports/{id}`、`PATCH /reports/{id}/sections/{sid}`（RM 改段落 → 段落檢查 → 自動重檢，該輪標 `trigger`；鎖定或 session 忙碌回 409）、`GET /reports/{id}/review`、`POST /reports/{id}/review/{qid}/answer`（RM 回覆審查員；寫稽核 `answer_review`、重檢）、`GET /queue`（審查部待審清單）、`POST /reports/{id}/decision`（`approve`／`conditional` 要條件／`return` 要意見；只能決定待審的，否則 409；審查部是「林襄理（虛構）」）、`GET /reports/{id}/audit`；報告從 `main.sessions` 找（延遲 import）；狀態：完成 |
+| `backend/app/api_home.py` | 首頁 API（F-89） | `router`：`GET /api/home`，使用者從 `request.state.user`（全站驗證放的）讀，沒有就 401；呼叫 `home.build_home()` |
+| `backend/app/home.py` | 首頁資料（F-89，鐵律 19） | `build_home(user, *, wealth, credit, proposals, kb_docs, accounts, tool_count, system, today)`：**只用程式從資料算、不呼叫模型**。海報 8 種（`my_clients`、`proposals`、`review_queue`、`my_cases`、`flags`、`credit_queue`、`latest_rules`、`system`），依 `roles.ROLE_POSTERS` 取 3 張；日期用資料的 `as_of`（今日登入人數例外，用真實日期）；算不出東西時那張改「目前沒有…」、num 0；待辦依角色最多 5 筆；公告依角色（知識庫 `audience`）取生效日最新 5 份；每塊都包 try，壞一塊不影響整頁 |
 | `backend/app/config.py` | 讀環境變數 | `load_settings()` → `Settings`（含 `data_dir`、`kb_dir`、`static_dir`）；空字串視為沒設定；`LLM_PROVIDER` 預設 `mock`；狀態：完成 |
 | `backend/app/auth/` | 帳號系統（F-82～F-88，README 第 14 節） | 見下方 backend/app/auth/ |
 
@@ -362,6 +364,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `backend/tests/test_credit_engine.py` | T-HN-041～044、046、047 | 財務比率、週轉金試算、X-01～X-07、文件齊備、評等、核決層級表、審查員規則版 |
 | `backend/tests/test_credit_compliance.py` | T-HN-045、050～052、056 | R-C01～R-C15 每條觸發與不觸發；竄改疑點數字 → R-C03；禁用語與否定；遮罩；規則不 import 模型 |
 | `backend/tests/test_credit_flow.py` | T-HN-039、048～055、057 | 斷網 mock：流程註冊與切換不影響流程 B；CR-001 R-C08 擋 → 降額度 → 審查員 ≥3 題含 high → RM 回覆 → 送審確認卡；CR-002 R-C04 停下不自改 → 同意質押 → R-C05；CR-003 缺件停；審查員呼叫不帶工具、Agent 不能回覆；送審關卡；API 改段落觸發 R-C03／R-C14；沒有完整身分證字號；審查部決定 |
+| `backend/tests/test_home.py` | T-HN-069、070 | 每個角色海報 3 張且順序照 `ROLE_POSTERS`；KYC 人數、案件數、待審數跟資料自己算的一致；呼叫期間 LLM 閘道沒被呼叫（spy）；斷網照樣成功；假報告／建議書／帳號讓數字跟著變 |
 | `backend/tests/test_cloud_meeting.py` | T-HN-031、033 | 斷網 mock：上傳 → `transcribe_meeting` → `summarize_meeting`（另開子行程確認錄音與對帳單判讀都沒載入 boto3）；王建民「想衝高一點報酬」對 KYC 穩健 → 落差提示，`clients.json` 與 KYC 都沒變；流程 B Agent 上傳錄音 → 兩個工具 → 回覆提醒重做 KYC |
 | `backend/tests/test_cloud_guardrails.py` | T-HN-034 | 合規檢查第二層：王建民建議書 GR-OUTPUT 通過、PATCH「穩賺不賠」→ R-W13＋GR-OUTPUT 都 BLOCK；mock 結果對照 `guardrails_demo.json`；禁止用語只讀 `policy.json`；假身分證遮蔽；乾淨文字通過；Stubber：`GUARDRAIL_INTERVENED` 回原因；policy 符合 AWS 長度與格式限制 |
 | `backend/tests/test_cloud_scripts.py` | T-HN-035、036 | Stubber 跑 `aws_setup.py`：`PutPublicAccessBlock` 四項 true、加密、生命週期 1 天、可重複執行、程式沒有公開 ACL；`aws_check.py` 給假憑證：輸出不含憑證值、各狀態正確 |
@@ -455,8 +458,9 @@ FastAPI  backend/app/main.py ─────────────────
 | 路徑 | 用途 | 重點 |
 |---|---|---|
 | `frontend/src/` | 前端原始碼 | |
-| `frontend/src/main.tsx` | React 掛載點 | |
-| `frontend/src/App.tsx` | 主畫面與狀態 | 狀態：health、workflows、workflowId（預設流程 B）、wealthClients、proposal、sideTab（步驟／建議書／面談紀錄／合規檢查）、notice、role（理專／主管；主管時顯示 `ReviewPanel`，切回理專重抓建議書）、customers、customerId、detail、sessionId、items（對話，助理訊息帶 citations）、turns（步驟）、pending（確認卡）、busy、citation（打開中的出處）、tab（對話／知識庫）、kbDoc；`send()` → `/api/chat`；`decide(actionId, approve, edits?)` → `/api/actions/{id}`（核對卡改過的值放 `edits`）；`switchCustomer()`、`switchWorkflow()`、`reset()`、`upload()`（`POST /api/uploads` → 音檔送「幫我整理這段面談錄音（檔案 up_…）」、圖片／PDF 送判讀請求）；cloud（狀態列，每輪結束重抓）、meeting（逐字稿與面談紀錄，從 `tool_result` 取得）；`proposal_updated` 事件更新建議書；流程 B 版面：客戶清單｜對話｜右側分頁；每輪結束重抓帳戶餘額（流程 R） |
+| `frontend/src/main.tsx` | React 掛載點 | `AuthProvider` 包 `App` |
+| `frontend/src/App.tsx` | 路由＋外框（F-81、F-90） | `useRoute()`；`loading` 顯示「載入中…」；沒登入 → `LoginPage`、hash 改 `#/login?next=`；已登入停在 `#/login` → 導去 next 或首頁；不存在的路由 → 首頁；沒權限（`ROUTES[name].module` 不在 `me.modules`）→ 首頁＋黃色提示「這個功能需要「〇〇」角色」；`#/wealth`、`#/credit`、`#/retail` 的 `WorkbenchPage` 進過就一直掛著（`hidden`），切頁不丟對話；視角：一般帳號 `me.view`，管理員各模組有「檢視身分」（`?view=` 可預設）；`key={me.user_id}` 換人登入全部重建 |
+| `frontend/src/WorkbenchPage.tsx` | 工作台（原本 `App.tsx` 的內容，F-90） | props：`workflowId`、`role`（advisor／supervisor）、`onRoleChange?`（有給才顯示檢視身分）、`initialCustomer?`（`?customer=`／`?case=`）、`onOpenKb?`（出處「看整份文件」跳 `#/kb`）。狀態：health、customers／wealthClients／creditCases（只抓這個工作台用得到的）、customerId、detail、sessionId、items、turns、pending、busy、citation、tab（工作台／知識庫）、kbDoc、proposal、sideTab、notice、cloud、meeting；`send()` → `/api/chat`；`decide()` → `/api/actions/{id}`；`switchCustomer()`（網址用 `location.replace` 跟著改）、`reset()`（通知其他掛著的工作台重建 session）、`upload()`；`proposal_updated` 事件更新建議書；流程 B／A 版面：客戶清單｜對話｜右側分頁；主管 `ReviewPanel`、審查部 `CreditDeptPanel` |
 | `frontend/src/api.ts` | API 呼叫 | F-84：`getToken()`／`setToken(token, remember)`（鍵名 `workbench.token`，記住我放 localStorage，否則 sessionStorage）、`authFetch()`（所有呼叫自動帶 `Authorization: Bearer`；401 清 token 並發 `auth:expired`）、`withToken(url)`（`<audio>` 用 `?access_token=`）、`ApiError`（status、code、retryAfter）；帳號與首頁：`login/me/patchMe/changePassword/myLogins/users/adminUsers/adminPatchUser/adminResetPassword/adminAudit/home`；`api.health/customers/customer/createSession(id, workflow_id)/reset/workflows/wealthClients/patchSection`；`streamEvents(url, body, onEvent)` 逐行讀 NDJSON |
 | `frontend/src/router.ts` | hash 路由（F-81，README 14.1） | `ROUTES`（路由 → 路徑、需要的模組、名稱）、`parseHash()`、`href()`、`navigate()`、`useRoute()`；不加 react-router |
 | `frontend/src/types.ts` | 型別 | `AgentEvent`（對應 loop.py 的事件）、`ChatItem`、`PendingCard`（可有 `editable: CardEditable`、`notice`）、`EditableRow`、`KBPassage`、`Citation`、`Workflow`、`WealthClient`、`Proposal`、`ComplianceResult` 等 |
@@ -471,11 +475,32 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/auth/` | 帳號畫面 | |
 | `frontend/src/auth/types.ts` | 帳號與首頁型別（介面約定） | `Role`、`Perm`、`ModuleId`、`UserBrief`、`User`、`Me`（含 `modules`、`view`、`logins`）、`LoginResult`、`AdminUserRow`、`AuthAuditEntry`、`ApiErrorBody`、`Poster`、`HomeData` |
 | `frontend/src/auth/AuthContext.tsx` | 登入狀態（F-84） | `AuthProvider`、`useAuth()` → `me`、`loading`、`expiredMessage`（收到 `auth:expired` 時「登入已過期，請重新登入。」）、`login(email, password, remember)`、`logout()`、`refresh()`、`setMe()`、`can(module)`（照 `me.modules`） |
-| `frontend/src/auth/device.ts` | 裝置字串（F-86） | `device()` →「Chrome・macOS」格式 |
-| `frontend/src/auth/LoginPage.tsx` | 登入頁（F-86） | 待實作 |
-| `frontend/src/auth/AccountPage.tsx` | 個人帳戶（F-87） | 待實作 |
-| `frontend/src/auth/AdminUsersPage.tsx` | 帳號管理（F-88） | 待實作 |
-| `frontend/src/auth/UserMenu.tsx` | 使用者按鈕與選單（F-87） | 待實作 |
+| `frontend/src/auth/Logo.tsx` | logo（F-80，README 14.8） | `Logo({size, variant})`（inline SVG；`inverse` 反白版給登入頁紅底，星星改品牌紅才看得見）、`LogoLockup()`（圖示＋「金融 AI 工作台」＋「AI WORKBENCH FOR BANKING」，導覽列用） |
+| `frontend/src/auth/roles.ts` | 角色顯示表 | `ROLES`（名稱、部門、簡稱、顏色）、`ROLE_ORDER`、`PERM_NAME`、`MODULE_NAME`、`DEMO_ACCOUNTS`（登入頁 5 個示範帳號）、`DEMO_PASSWORD`、`AVATAR_COLORS`、`roleName()`、`roleDept()`；可用模組以後端 `me.modules` 為準 |
+| `frontend/src/auth/rules.ts` | 前端欄位檢查（照法巴 auth.js） | `PW_RULES`（即時打勾）、`strength`、`checkNewPassword`、`checkProfile`、`fmtDateTime`、`initial`、`errMessage`；後端會再檢查一次 |
+| `frontend/src/auth/Avatar.tsx` | 頭像圓圈 | `Avatar({name, color, size})`：底色＋姓名第一個字 |
+| `frontend/src/auth/Modal.tsx` | 對話框 | `Modal({title, onClose, children})`，Esc 關閉 |
+| `frontend/src/auth/PasswordForm.tsx` | 修改密碼表單 | 帳戶頁與使用者選單對話框共用；規則即時打勾、強度條、兩次一致；`api.changePassword` |
+| `frontend/src/auth/auth.css` | 登入與帳號畫面樣式 | class 前綴 `auth-`、`um-`、`acct-`、`adm-` |
+| `frontend/src/auth/device.ts` | 裝置字串（F-86） | `device()` →「Chrome・macOS」格式（照法巴 auth.js 逐行改寫） |
+| `frontend/src/auth/LoginPage.tsx` | 登入頁（F-86） | 左紅色品牌區（反白 logo、pitch 一句）、右登入卡：Email、密碼顯示／隱藏、記住我（預設勾）、錯誤在按鈕上方、「登入中…」、429 鎖定倒數（存 localStorage，重新整理接著倒數）、`expiredMessage`；5 個示範帳號膠囊帶入 Email＋預設密碼不自動送出；成功後導到 `?next=`、或原本的 hash、或首頁 |
+| `frontend/src/auth/AccountPage.tsx` | 個人帳戶（F-87，`#/account`） | 個人資料（姓名、職稱、聯絡 Email、分機、頭像色 6 選 1；角色、部門、權限唯讀；存檔 `setMe()`）、修改密碼（`PasswordForm`；預設密碼提示）、登入紀錄 10 筆；`?section=password` 捲到修改密碼 |
+| `frontend/src/auth/AdminUsersPage.tsx` | 帳號管理（F-88，`#/admin/users`） | 帳號列表（頭像、姓名、Email、角色下拉、權限下拉、上次登入、預設密碼／已自訂、重設〔確認對話框〕）；後端錯誤（409 最後一位管理員）直接顯示；分頁「操作紀錄」（F-95，`api.adminAudit()`） |
+| `frontend/src/auth/UserMenu.tsx` | 使用者按鈕與選單（F-87） | 紅色膠囊（頭像＋姓名＋▾）；選單：姓名、角色、部門、個人帳戶、修改密碼（對話框）、登出；管理員多帳號管理、其他示範 › 流程 R；點外面或 Esc 關閉 |
+
+### frontend/src/shell/
+
+這個資料夾做什麼：登入後的外框、首頁、知識庫頁（F-81、F-89、F-90）。
+
+| 路徑 | 用途 | 重點 |
+|---|---|---|
+| `frontend/src/shell/` | 外框與首頁 | |
+| `frontend/src/shell/AppShell.tsx` | 外框（F-81） | 白色導覽列：`LogoLockup`、首頁／財管建議書／授信報告／知識庫／帳號管理（沒權限的不顯示）、目前頁紅字紅底線、`UserMenu`；頁尾「示範系統・所有客戶、案件、文件皆為虛構」；`fill` 時一個畫面高（工作台） |
+| `frontend/src/shell/HomePage.tsx` | 首頁（F-89、F-96） | `api.home()`：輪播海報（紅色漸層、依時段問候、8 秒換頁、滑鼠停住暫停、箭頭、圓點、鍵盤、觸控；橫條圖，文字型的列只顯示文字）、功能入口（沒權限灰色＋鎖＋「需要〇〇角色」）、最新公告、我的待辦 |
+| `frontend/src/shell/KbPage.tsx` | 知識庫頁（`#/kb`） | 沿用 `KnowledgePanel`，讀 `?doc=&hl=`；從工作台來的有「← 回到…」 |
+| `frontend/src/shell/Icons.tsx` | 線條圖示 | 自己畫的 SVG（2px 紅線），不加圖示套件 |
+| `frontend/src/shell/nav.ts` | 外框共用 | `MODULE_NEED`、`needRoleText()`、`goLink()`（後端給的連結 → hash） |
+| `frontend/src/shell/shell.css` | 外框與首頁樣式 | class 前綴 `shell-`、`home-` |
 
 ### frontend/src/components/
 
@@ -491,7 +516,7 @@ FastAPI  backend/app/main.py ─────────────────
 | `frontend/src/components/Markdown.tsx` | 小型 markdown 顯示 | 標題、表格、條列、引用、段落；不解析 HTML |
 | `frontend/src/components/StepsPanel.tsx` | 右側 Agent 步驟面板（F-05） | `StepsPanel`、`TOOL_LABELS`（工具中文名，含流程 B 與面談工具）、`ServiceTags`（F-35：每步的服務標籤，例如 `Transcribe・示範`、`規則檢查`、`Guardrails`；AWS 失敗備援標黃）；每個工具呼叫顯示參數（`search_bank_docs` 只顯示查詢字串）與結果摘要（知識庫列命中段落 id）；自動捲到底 |
 | `frontend/src/components/ConfirmCard.tsx` | 確認卡（F-06、F-31） | 欄位表＋「取消」「確認執行」；卡片有 `editable` 時顯示可編輯表格（`COLUMN_LABELS`；原值 null 或低信心的數字格標黃 `.cell-low`）、`notice`，按「確認寫入」時有改過才把 `{rows}` 交給 `onDecide(true, edits)` |
-| `frontend/src/components/CustomerBar.tsx` | 上方列（F-08） | 流程下拉；流程 R：示範客戶下拉、帳戶餘額；流程 B：身分下拉（理專／主管，F-28）；目前 LLM、重置 Demo |
+| `frontend/src/components/CustomerBar.tsx` | 模組頁副標列（F-08、F-90） | 標題（財管建議書 ／ 理專工作台、主管覆核；授信報告 ／ RM 工作台、審查部；流程 R 個人銀行示範）；流程 R：示範客戶下拉、帳戶餘額；目前 LLM、重置 Demo；管理員的「檢視身分」下拉。流程與身分下拉已拿掉（交給導覽與登入） |
 | `frontend/src/components/CloudStatusBar.tsx` | AWS 狀態列（F-35） | 模型＋S3／Transcribe／Guardrails／Comprehend 各一個燈（綠＝AWS、灰＝示範、紅＝錯誤）、模式說明、「重新檢查」（`POST /api/cloud/status/refresh`）；只在流程 B 顯示 |
 | `frontend/src/components/MeetingPanel.tsx` | 面談紀錄分頁（F-32、F-33、F-37） | 錄音播放；面談紀錄卡（服務標籤、KYC 落差提示、重點附時間、客戶負面情緒段落）；逐字稿（講者是理專／客戶、點時間跳播）；Guardrails INPUT 注入警示、AWS 失敗的 fallback 標示 |
 | `frontend/src/components/WealthClientList.tsx` | 理專客戶清單（F-26） | W001～W010：風險屬性、年齡、高齡標記、KYC 狀態（有效／快到期／過期） |

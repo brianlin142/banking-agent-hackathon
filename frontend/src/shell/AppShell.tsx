@@ -1,6 +1,7 @@
 // F-81 網站外框：白色導覽列（logo、首頁／財管建議書／授信報告／知識庫／帳號管理〔管理員〕、使用者按鈕）＋頁尾
 import type { ReactNode } from "react";
 import { useAuth } from "../auth/AuthContext";
+import { LogoLockup } from "../auth/Logo";
 import { UserMenu } from "../auth/UserMenu";
 import { href, ROUTES, type Route, type RouteName } from "../router";
 
@@ -25,11 +26,7 @@ export function AppShell({ route, fill, flash, onCloseFlash, children }: {
     <div className={`shell${fill ? " shell-fill" : ""}`}>
       <header className="shell-nav">
         <a className="shell-brand" href={href("home")} aria-label="金融 AI 工作台 首頁">
-          <img className="shell-logo" src="/logo.svg" alt="" />
-          <span className="shell-brand-text">
-            <b>金融 AI 工作台</b>
-            <small>AI WORKBENCH FOR BANKING</small>
-          </span>
+          <LogoLockup />
         </a>
         <nav className="shell-links" aria-label="主要功能">
           {items.map((n) => (

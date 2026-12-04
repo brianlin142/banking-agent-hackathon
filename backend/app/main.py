@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from .agent import loop
 from .agent.session import SessionManager
 from .api_cloud import clear_uploads, router as cloud_router
+from .api_home import router as home_router
 from .api_credit import router as credit_router
 from .bank.store import BankError, BankStore
 from .config import load_settings
@@ -33,6 +34,7 @@ except (KBFormatError, OSError) as exc:  # 文件格式錯不讓整個服務起�
 app = FastAPI(title="banking-agent-hackathon", version="0.1.0")
 app.include_router(cloud_router)  # 上傳與 AWS 狀態 API（F-30～F-35）
 app.include_router(credit_router)  # 流程 A 授信報告 API（F-50～F-70）
+app.include_router(home_router)  # 首頁 API（F-89）
 
 
 class SessionIn(BaseModel):
