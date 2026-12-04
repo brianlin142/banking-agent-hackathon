@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def report():
     rows = load_golden(ROOT / "data" / "kb_golden.jsonl")
-    assert len(rows) == 41 and sum(1 for r in rows if r["doc_id"]) == 38  # 財管 30 題＋授信 11 題（F-52）
+    assert len(rows) == 45 and sum(1 for r in rows if r["doc_id"]) == 42  # 財管 30 題＋授信 11 題（F-52）＋法遵 4 題（F-102）
     assert sum(1 for r in rows if r["doc_id"] and "WP-" in r["question"]) >= 3  # 用商品代號問
     assert sum(1 for r in rows if (r["doc_id"] or "").startswith(("KB-CR-", "KB-IND-"))) >= 8  # 授信題
     return evaluate(KnowledgeBase.from_dirs(ROOT / "data" / "kb"), rows)
