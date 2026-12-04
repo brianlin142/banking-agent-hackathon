@@ -1,4 +1,4 @@
-"""T-HN-009 知識庫載入與切段（35 份財管文件＋16 份授信文件 F-52，共 51 份）。"""
+"""T-HN-009 知識庫載入與切段（35 份財管文件＋16 份授信文件 F-52＋9 份法遵文件 F-102，共 60 份）。"""
 import json
 import re
 from pathlib import Path
@@ -17,6 +17,9 @@ EXPECTED_DOC_IDS = ([f"KB-POL-{i:02d}" for i in range(1, 6)] + [f"KB-PROD-WP{i:0
 # 流程 A 授信知識庫（F-52，README 13.4.1）：適用對象是企金 RM
 CREDIT_DOC_IDS = ([f"KB-CR-{i:02d}" for i in range(1, 9)] + [f"KB-IND-{i:02d}" for i in range(1, 6)]
                   + [f"KB-REG-{i:02d}" for i in range(5, 8)])
+# 流程 C 法遵知識庫（F-102，README 15.4）：適用對象是法遵
+COMPLIANCE_DOC_IDS = ([f"KB-REG-{i:02d}" for i in range(8, 12)] + [f"KB-POL-{i:02d}" for i in range(6, 9)]
+                      + ["KB-CASE-01", "KB-CASE-02"])
 BRANDS = ("華南", "國泰", "富邦", "中信", "玉山", "台新", "兆豐", "第一銀", "合庫", "彰銀", "元大", "永豐")
 
 
@@ -35,13 +38,14 @@ def table_groups(text: str) -> list[list[str]]:
 
 def test_T_HN_009_documents_parse_with_front_matter():
     docs = load_documents(KB_DIR)
-    assert len(docs) == 51
-    assert sorted(d.doc_id for d in docs) == sorted(EXPECTED_DOC_IDS + CREDIT_DOC_IDS)
+    assert len(docs) == 60
+    assert sorted(d.doc_id for d in docs) == sorted(EXPECTED_DOC_IDS + CREDIT_DOC_IDS + COMPLIANCE_DOC_IDS)
     for d in docs:
         for f in REQUIRED_FIELDS:
             assert getattr(d, f), f"{d.path} 缺 {f}"
         assert d.path.startswith(f"{d.doc_id}_"), f"{d.path} 檔名要是 <doc_id>_<名稱>.md"
-        assert d.audience == (["rm"] if d.doc_id in CREDIT_DOC_IDS else ["advisor"])
+        assert d.audience == (["rm"] if d.doc_id in CREDIT_DOC_IDS
+                              else ["compliance"] if d.doc_id in COMPLIANCE_DOC_IDS else ["advisor"])
         assert d.body.startswith("> 本文件為黑客松示範用虛構資料，與任何真實銀行無關。")
         for brand in BRANDS:
             assert brand not in d.body and brand not in d.title, f"{d.path} 出現真實品牌 {brand}"

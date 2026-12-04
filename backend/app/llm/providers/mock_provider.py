@@ -229,6 +229,12 @@ class MockProvider:
     model = "mock-script-v1"
 
     def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
+        if not tools and "【法遵擷取】" in (system or ""):  # 流程 C 看圖擷取文字（F-103）：回 fixture（離線）
+            from .mock_compliance import vision_reply
+            return vision_reply(messages)
+        if any(t.name in ("run_ad_rules", "extract_obligations") for t in tools):  # 流程 C（F-120）走法遵劇本
+            from .mock_compliance import complete as compliance_complete
+            return compliance_complete(system, messages, tools)
         vision = _vision_reply(messages) if not tools else None
         if vision is not None:  # F-31：沒有工具、訊息裡有圖片／PDF → 回對帳單 fixture（離線）
             return vision
