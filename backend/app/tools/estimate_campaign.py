@@ -1,16 +1,20 @@
-"""流程 D：成效預估（F-135，純程式；算法在 D1 的 marketing/estimate.py：歷史回應率 × 人數）。"""
+"""流程 D：成效預估（F-135，純程式；算法在 marketing/estimate.py：歷史回應率 × 人數）。"""
 from __future__ import annotations
 
+from ..bank.store import BankError
 from . import marketing_workbench as mw
 from .registry import Tool, ToolContext
 
 
 def handler(args: dict, ctx: ToolContext) -> dict:
-    base, w = mw.campaign_of(ctx)
-    mw.require_editable(w)
-    est = mw.apply_estimate(w, base)
-    return {**est, "_events": [{"type": "estimate_updated", "campaign_id": w.campaign_id, "estimate": est},
-                               mw.mark_step(w, 4)]}
+    camp, ex = mw.campaign_of(ctx)
+    mw.require_editable(camp)
+    if not camp.segment.conditions:
+        raise BankError("還沒有客群與名單，請先 build_segment、screen_audience")
+    est = mw.call(mw.ms().estimate, camp.campaign_id).public()
+    ex.add_facts(est)
+    return {**est, "_events": [{"type": "estimate_updated", "campaign_id": camp.campaign_id, "estimate": est},
+                               mw.mark_step(camp, 4)]}
 
 
 def summarize(r: dict) -> str:

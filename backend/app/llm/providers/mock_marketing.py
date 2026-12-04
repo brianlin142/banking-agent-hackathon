@@ -22,12 +22,13 @@ DISPATCH_WORDS = ("派發",)
 APPROVE_WORDS = ("主管核准", "送主管", "核准")
 COMPLIANCE_WORDS = ("法遵",)
 PLAN_WORDS = ("企劃", "產生", "活動", "MK-")
-PLAN_ORDER = ("p1_background", "p2_segment", "p7_schedule", "p8_risks")
-COPY_ORDER = ("advisor_script", "line", "sms", "edm")
+PLAN_ORDER = ("background", "audience", "schedule", "risks")
+COPY_ORDER = ("advisor", "line", "sms", "edm")
 MAX_COPY_TRIES = 3
+# MK-001 的客群（變更文件 13 節：35～64 歲、未來 60 天內定存到期、現金比例 > 40%）；活動已有條件就用活動的
 DEFAULT_CONDITIONS = [{"field": "age", "op": "between", "value": [35, 64]},
-                      {"field": "td_maturity_month", "op": "in", "value": ["2027-01", "2027-02"]},
-                      {"field": "cash_ratio", "op": ">", "value": 0.4}]
+                      {"field": "td_maturity_days", "op": "between", "value": [1, 60]},
+                      {"field": "cash_ratio", "op": "gt", "value": 0.4}]
 OPT_OUT = {"sms": "拒收請回覆N", "line": "不想再收到行銷訊息，請於選單點選「拒收行銷訊息」。",
            "edm": "如不願再收到本行行銷郵件，請點選信末「取消訂閱」。"}
 # 預檢退回時的改寫（長的先換）
@@ -35,7 +36,7 @@ REWRITES = {"穩穩領息的": "依您需求調整的", "穩穩領息": "依需�
             "保證": "", "穩賺": ""}
 
 FIRST_DRAFT = {
-    "advisor_script": ("您好，我是示範銀行的理專。您在本行的定存將於近期到期，想邀請您撥空面談，一起檢視資金規劃。"
+    "advisor": ("您好，我是示範銀行的理專。您在本行的定存將於近期到期，想邀請您撥空面談，一起檢視資金規劃。"
                        "若您考慮債券型配置，可以參考{name}（{pid}，本基金之配息來源可能為本金），風險等級 RR{rr}、{currency}計價，"
                        "外幣計價商品有匯率風險。投資一定有風險，基金投資有賺有賠，申購前應詳閱公開說明書；以往之經理績效不保證最低投資收益。"
                        "若您不希望再接到本行行銷聯繫，請直接告訴我，我們會停止聯繫。示範銀行客服 0800-000-000；如有爭議可向金融消費評議中心申訴。"),
@@ -74,15 +75,15 @@ def _fix(channel: str, text: str, blocks: list[dict]) -> str:
                 text = text.replace(phrase, "")
         elif rid == "R-MK10":
             missing = ev.get("missing") or []
-            if any("拒絕" in m for m in missing):
+            if ev.get("has_opt_out") is False or any("拒絕" in m for m in missing):
                 text = text.rstrip("。 ") + ("，" if channel == "sms" else "。") + (ev.get("opt_out_text") or OPT_OUT.get(channel, "拒收請回覆N"))
-            if any("本行名稱" in m for m in missing):
-                text = f"【{ev.get('bank_name') or '示範銀行'}】" + text
+            if ev.get("has_bank_name") is False or any("本行名稱" in m for m in missing):
+                text = "【示範銀行】" + text
         elif rid in ("R-CP03", "R-CP04", "R-CP12", "R-CP13"):
             text = text.rstrip() + "".join(f"{m}。" for m in ev.get("missing") or [])
         elif rid == "R-MK11":
             text = re.sub(r"\d+(?:\.\d+)?\s*%", "", text)
-        elif not rid and channel == "sms":   # 簡訊字數
+        elif rid == "SMS_LENGTH":
             text = text.replace("，聊聊多元配置", "")
     return text
 
@@ -140,7 +141,7 @@ class MarketingScript(CreditScript):
 
     @staticmethod
     def after_dispatch(d: dict) -> str:
-        per = "、".join(f"{a} {n} 位" for a, n in sorted((d.get("per_advisor") or {}).items()))
+        per = "、".join(f"{a} {n} 位" for a, n in sorted((d.get("by_advisor") or {}).items()))
         return (f"已派發 {d.get('task_count')} 位客戶給理專（{per}）；排到下一波 {d.get('queued', 0)} 位。"
                 "各理專的「行銷任務」已更新，客戶清單會出現活動標籤。系統沒有發送任何簡訊、LINE、Email。")
 
@@ -149,7 +150,7 @@ class MarketingScript(CreditScript):
         if not self.done("get_campaign"):
             return self.call("get_campaign", {})
         camp = self.last("get_campaign")
-        product = camp.get("product") or {}
+        product = (camp.get("products") or [{}])[0]
         searches = self.done("search_bank_docs")
         if len(searches) == 0:
             q = f"{product.get('product_id', '')} {product.get('name', '')} 說明書 配息 風險等級".strip()
@@ -169,12 +170,12 @@ class MarketingScript(CreditScript):
             if not tries or (tries[-1].get("status") == "rejected" and len(tries) < 2):
                 return self.call("write_plan_section", {"section_id": sid, "text": self.section_text(sid, camp, len(tries))})
         for ch in COPY_ORDER:
-            if ch not in camp.get("channels", COPY_ORDER):
+            if ch not in (camp.get("channels") or COPY_ORDER):
                 continue
             tries = [(c, r) for c, r in self.done("draft_copy") if c["input"].get("channel") == ch]
             if not tries:
                 return self.call("draft_copy", {"channel": ch, "text": self.first_draft(ch, product)},
-                                 f"寫{ {'advisor_script': '理專話術', 'line': 'LINE', 'sms': '簡訊', 'edm': 'EDM'}[ch]}文案。")
+                                 f"寫{ {'advisor': '理專話術', 'line': 'LINE', 'sms': '簡訊', 'edm': 'EDM'}[ch]}文案。")
             c, r = tries[-1]
             if r.get("status") == "rejected" and len(tries) < MAX_COPY_TRIES:
                 reasons = "；".join(f"{b.get('rule_id') or '字數'}：{b.get('message')}" for b in r.get("blocks") or [])
@@ -189,40 +190,32 @@ class MarketingScript(CreditScript):
 
     def section_text(self, sid: str, camp: dict, attempt: int) -> str:
         seg, scr, est = self.last("build_segment"), self.last("screen_audience"), self.last("estimate_campaign")
-        if sid == "p1_background":
-            return (f"本活動鎖定定存即將到期、現金部位偏高的客戶，目的為{camp.get('objective') or '轉配置'}。"
-                    f"依客群條件符合 {seg.get('count', 0)} 位，經程式合規篩選後最終名單 {scr.get('final_count', 0)} 位。"
+        if sid == "background":
+            return (f"本活動鎖定定存即將到期、現金部位偏高的客戶，目的為{camp.get('purpose_label') or '轉配置'}。"
+                    f"依客群條件符合 {seg.get('count', 0)} 位，經程式合規篩選後最終名單 {scr.get('final', 0)} 位。"
                     "活動以邀約理專面談、檢視資產配置為主，不強調收益。")
-        if sid == "p2_segment":
-            labels = []
-            for cnd in seg.get("conditions") or []:
-                f, op, v = cnd.get("field"), cnd.get("op"), cnd.get("value")
-                if f == "age" and op == "between":
-                    labels.append(f"年齡 {v[0]}～{v[1]} 歲")
-                elif f == "cash_ratio":
-                    labels.append(f"現金比例 {op} {round(float(v) * 100)}%")
-                elif f == "td_maturity_month":
-                    labels.append("定存 1～2 月到期")
+        if sid == "audience":
+            labels = [c.get("label") or "" for c in seg.get("conditions") or [] if c.get("label")]
             return (f"目標客群條件：{'、'.join(labels) or '依活動建議條件'}，符合 {seg.get('count', 0)} 位。"
                     "名單由程式依條件產生，AI 只提出條件，不挑選個別客戶。")
-        if sid == "p7_schedule":
+        if sid == "schedule":
             return (f"活動期間 {camp.get('period_start', '')} 至 {camp.get('period_end', '')}。"
                     "行銷主管核准且法遵核決後派發名單，理專依名單以面談或既有往來關係聯繫，"
-                    f"派發後 {(camp.get('policy') or {}).get('contact_days') or 14} 天內完成第一次聯繫並在系統標記結果。")
+                    f"派發後 {(camp.get('policy') or {}).get('contact_due_days') or 14} 天內完成第一次聯繫並在系統標記結果。")
         cite = self.citation("KB-POL-06") or self.citation("KB-PROD") or self.citation()
-        return ("1. 配息不代表報酬，基金配息來源可能為本金，對外說明不得暗示保本。"
-                "2. 高齡客戶僅限理專面談，並加強說明商品風險與流動性。"
+        return ("1. 配息不代表報酬，基金配息來源可能為本金，對外說明不得暗示保本。\n"
+                "2. 高齡客戶僅限理專面談，並加強說明商品風險與流動性。\n"
                 "3. 系統不發送任何簡訊、LINE、Email；文案經法遵核決後才能派發，理專聯繫時客戶表示拒絕行銷要立即標記。"
                 + (f" [{cite}]" if cite else ""))
 
     def summary(self, camp: dict) -> str:
         scr, est = self.last("screen_audience"), self.last("estimate_campaign")
-        layers = "、".join(f"{f.get('label') or f.get('rule_id')} −{f.get('removed')}" for f in scr.get("funnel") or [])
+        layers = "、".join(f"{f.get('label')} −{f.get('removed')}" for f in scr.get("steps") or [] if f.get("rule_id") and f.get("removed"))
         copies = self.done("draft_copy")
         blocked = sum(1 for _, r in copies if r.get("status") == "rejected")
         ok = {c["input"]["channel"] for c, r in copies if r.get("status") == "saved"}
         return (f"{camp.get('campaign_id')} 企劃草稿完成。\n"
-                f"- 名單：符合條件 {scr.get('start')} 位，程式依規則剔除（{layers}），最終名單 {scr.get('final_count')} 位。\n"
+                f"- 名單：符合條件 {scr.get('matched')} 位，程式依規則篩選（{layers}），最終名單 {scr.get('final')} 位。\n"
                 f"- 預估：觸及 {est.get('reach')} 位、回應 {est.get('responses')} 位、轉換 {est.get('conversions')} 位（預估，參考用）。\n"
                 f"- 文案：{len(ok)} 個通路預檢通過；過程中預檢擋下 {blocked} 次並已改寫。\n"
                 "請檢查「文案」步驟，沒問題就按「送法遵檢核」。（離線示範模式）")

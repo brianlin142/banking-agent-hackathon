@@ -22,17 +22,13 @@ RULES = """架構鐵律（不可違反）：
 def _campaign_line(session) -> str:
     try:
         from ..tools import marketing_workbench as mw
-        base = mw.ms_campaign(session.customer_id)
-        w = mw.WORKS.get(session.customer_id)
-        start, end = mw.period_of(base)
-        product = mw.wealth_product(mw.product_id_of(base))
-        status = mw.status_of(base, w)
-        line = (f"目前的活動：{base['campaign_id']}「{base.get('name', '')}」，目的：{base.get('objective', '')}，"
-                f"商品：{product.get('name', '未指定')}（{product.get('product_id', '')}，風險等級 RR{product.get('rr', '')}），"
-                f"期間 {start} 至 {end}，狀態：{mw.STATUS_LABEL.get(status, status)}。資料日期：{mw.ms_as_of()}（請把這天當作「今天」）。")
-        if w is not None:
-            line += f"\n法遵：{mw.compliance_text(w)}；主管核准：{w.approval.get('status', '未送')}；派發：{w.dispatch.get('status', '未派發')}。"
-        return line
+        camp = mw.campaign(session.customer_id)
+        prods = "、".join(f"{p.get('name')}（{p.get('product_id')}，風險等級 RR{p.get('rr')}）" for p in mw.products_of(camp)) or "未指定"
+        from ..marketing.types import PURPOSE_LABEL, STATUS_LABEL
+        return (f"目前的活動：{camp.campaign_id}「{camp.title}」，目的：{PURPOSE_LABEL.get(camp.purpose, camp.purpose)}，"
+                f"商品：{prods}，期間 {camp.period_start} 至 {camp.period_end}，通路：{'、'.join(camp.channels)}，"
+                f"狀態：{STATUS_LABEL.get(camp.status, camp.status)}；法遵：{mw.compliance_text(camp)}；"
+                f"主管核准：{(camp.approval or {}).get('status', 'none')}。資料日期：{mw.as_of()}（請把這天當作「今天」）。")
     except Exception:  # 行銷資料還沒載入時仍能產生提示詞
         return f"目前的活動編號：{session.customer_id}。"
 
@@ -46,8 +42,8 @@ def system_prompt(store, session) -> str:
 2. build_segment：用結構化條件描述客群（活動已有建議條件就用它）。
 3. screen_audience：程式依 R-MK 規則剔除不合規的人；把漏斗每一層剔掉幾人、哪一條規則講清楚。
 4. estimate_campaign：預估成效（數字照抄工具結果，寫「預估」）。
-5. write_plan_section：p1_background、p2_segment、p7_schedule、p8_risks；數字只能來自工具結果，風險段引用內規。
-6. draft_copy：依序寫 advisor_script（理專話術）、line、sms、edm。每篇即時預檢，有 BLOCK 就依原因改寫再呼叫，直到通過。
+5. write_plan_section：background、audience、schedule、risks；數字只能來自工具結果，風險段引用內規。
+6. draft_copy：依序寫 advisor（理專話術）、line、sms、edm。每篇即時預檢，有 BLOCK 就依原因改寫再呼叫，直到通過。
 7. 最後用三、四句話摘要：名單人數、漏斗剔除、預估、文案預檢結果，請行銷人員檢查文案後按「送法遵檢核」。
 - 使用者說「送法遵」才呼叫 submit_copy_to_compliance；說「送主管核准」才呼叫 submit_plan_for_approval；說「派發」才呼叫 dispatch_leads（都會跳確認卡）。
 - 文案：不得有保本、保證獲利、誇大用語（「穩穩領息」「保證」「零風險」）；簡訊 70 字內；簡訊、LINE、EDM 要有拒絕行銷方式（簡訊結尾「拒收請回覆N」）與本行名稱「示範銀行」；大眾通路只邀約面談或介紹主題，不點名特定基金附報酬數字。
