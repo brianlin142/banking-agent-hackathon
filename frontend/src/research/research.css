@@ -51,6 +51,8 @@
 .rs-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .rs-next { font-size: 0.9rem; color: var(--muted); }
 .rs-next.go { color: var(--brand-dark); font-weight: 600; }
+.rs-why { font-size: 0.82rem; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.rs-why a { color: var(--brand); font-weight: 600; }
 .rs-notice { font-size: 0.86rem; background: #e8f0ff; color: #1d4ed8; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
 .rs-published { font-size: 0.9rem; background: var(--ok-soft); color: var(--ok); padding: 8px 12px; border-radius: 8px; font-weight: 600; }
 .rs-published a { color: var(--ok); }

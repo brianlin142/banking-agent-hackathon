@@ -1,9 +1,10 @@
-// 投研報告 API（README 17.x）：用 api.ts 的 authFetch／streamEvents 包，不改 api.ts。
+// 投研報告 API（README 17.x；後端 backend/app/api_research.py，前綴 /api/research）：用 api.ts 的 authFetch／streamEvents 包，不改 api.ts。
 // 網址帶 ?demo=1（#/research?demo=1 或 /?demo=1#/research）時改用 mock.ts 的假資料，後端沒好也能走完 demo 腳本。
+// 後端回應是 Api*（types.ts），經 adapt.ts 轉成畫面用的 ResearchReport。
 import { ApiError, authFetch, streamEvents } from "../api";
-import { adaptCheck, adaptReport, adaptSection, adaptSummary, joinFacts } from "./adapt";
+import { adaptCheck, adaptReport, adaptSummary } from "./adapt";
 import { mockApi } from "./mock";
-import type { ApiCheck, ApiReport, ApiReportSummary, ApiSection, AssetClass, Edition, ReportSummary, ResearchEvent, ResearchReport, Stance } from "./types";
+import type { ApiCheck, ApiData, ApiReport, ApiReportSummary, AssetClass, ReportSummary, ResearchEvent, ResearchReport, RsSentence, Stance } from "./types";
 
 const BASE = "/api/research/reports";
 const enc = encodeURIComponent;
@@ -32,64 +33,88 @@ export interface ResearchApi {
   get(reportId: string): Promise<ResearchReport>;
   /** ＋ 新報告（P0 只有市場月報） */
   create(body: { kind: "monthly"; as_of: string }): Promise<ResearchReport>;
-  /** 研究員改段落（事實句或觀點）→ 後端自動重跑 check_research */
-  patchSection(reportId: string, sectionId: string, body: { view?: string; facts?: { text: string; sources: string[] }[]; edition?: Edition }): Promise<ResearchReport>;
-  /** 研究員改觀點表一列（R-RS06 重檢） */
+  /** 研究員改段落（觀點或事實句） */
+  patchSection(reportId: string, sectionId: string, body: { view?: string; facts?: RsSentence[] }): Promise<ResearchReport>;
+  /** 研究員改觀點表一列（證據 ID 不存在 → 400） */
   patchHouseView(reportId: string, asset: AssetClass, body: { stance: Stance; reason: string; evidence: string[] }): Promise<ResearchReport>;
   /** 研究員回覆 AI 審稿員的一題 */
   answerQuestion(reportId: string, questionId: string, answer: string): Promise<ResearchReport>;
-  /** 按鈕驅動的 Agent 動作（NDJSON 串流）：AI 起草／AI 審稿／產生客戶版並送法遵／送主管發布（確認卡） */
+  /** 按鈕驅動的動作：AI 起草／AI 審稿／產生客戶版並送法遵／送主管發布（確認卡）。事件逐一回呼 */
   run(kind: StreamKind, reportId: string, onEvent: (e: ResearchEvent) => void): Promise<void>;
-  /** 「重寫這段」：Agent 只重寫一段（NDJSON） */
+  /** 「重寫這段」：後端沒有專用 API，走「問 AI」請 Agent 改那一段 */
   rewrite(reportId: string, sectionId: string, instruction: string, onEvent: (e: ResearchEvent) => void): Promise<void>;
-  /** 確認卡（發布只有研究主管能按確認）：沿用 /api/actions/{id} */
-  decide(actionId: string, sessionId: string, approve: boolean, onEvent: (e: ResearchEvent) => void): Promise<void>;
-  /** 右下角「問 AI」：沿用 /api/chat，session 用報告的 session_id */
-  chat(sessionId: string, message: string, onEvent: (e: ResearchEvent) => void): Promise<void>;
+  /** 發布確認卡：只有研究主管能按（研究員 403，卡片不會被用掉） */
+  decide(reportId: string, approve: boolean, comment: string, onEvent: (e: ResearchEvent) => void): Promise<void>;
+  /** 右下角「問 AI」 */
+  chat(reportId: string, message: string, onEvent: (e: ResearchEvent) => void): Promise<void>;
+  /** 客戶版法遵狀態同步（流程 C 核決後） */
+  syncCompliance(reportId: string): Promise<ResearchReport>;
 }
 
-const RUN_PATH: Record<StreamKind, string> = {
-  draft: "draft",
-  review: "review",
-  client: "client-version",
-  publish: "publish",
-};
-
-/** 真的後端送來的串流事件：報告、段落、檢查是 Api* 形狀，轉成畫面形狀；觀點表與審稿題的增量事件略過（結束後會重抓整份報告） */
+/** 後端串流事件：帶 report（Report.public()）的一律轉成 report_updated；其他投研事件已含在 report 裡就略過 */
 function adaptEvent(onEvent: (e: ResearchEvent) => void) {
   return (raw: unknown) => {
     const e = raw as { type: string } & Record<string, unknown>;
-    if (e.type === "report_updated" && e.report) return onEvent({ type: "report_updated", report: adaptReport(e.report as ApiReport) });
-    if (e.type === "section_updated" && e.section && "fact_text" in (e.section as object))
-      return onEvent({ type: "section_updated", report_id: String(e.report_id ?? ""), section: adaptSection(e.section as ApiSection, null), edition: e.edition as Edition | undefined });
-    if (e.type === "check_result" && e.result) {
+    const rep = e.report as ApiReport | undefined;
+    if (rep && typeof rep === "object" && "sections" in rep) onEvent({ type: "report_updated", report: adaptReport(rep) });
+    if (e.type === "report_updated") return;
+    if (e.type === "report_progress") return onEvent({ type: "report_progress", step: Number(e.step), label: String(e.label ?? ""), done: e.done !== false });
+    if (e.type === "check_result" && !rep && e.result) {
       const c = adaptCheck(e.result as ApiCheck, Number((e.result as { round?: number }).round ?? 0));
       return c && onEvent({ type: "check_result", report_id: String(e.report_id ?? ""), result: c });
     }
-    if (e.type === "house_view_updated" || (e.type === "review_questions" && "report_id" in e)) return;
+    if (["section_updated", "house_view_updated", "check_result"].includes(e.type) || (e.type === "review_questions" && "report_id" in e)) return;
     onEvent(e as ResearchEvent);
   };
 }
 
+const getData = (id: string) => authFetch(`${BASE}/${enc(id)}/data`).then((r) => (r.ok ? (r.json() as Promise<ApiData>) : null)).catch(() => null);
+const fromBody = (b: ApiReport | { report: ApiReport }) => adaptReport("report" in b ? b.report : b);
+
+/** 不是串流的動作（AI 審稿、產生客戶版）：包成進度事件＋report_updated，畫面跟串流一樣處理 */
+async function asEvents(steps: string[], onEvent: (e: ResearchEvent) => void, call: () => Promise<{ report: ApiReport }>) {
+  onEvent({ type: "report_progress", step: 1, label: steps[0], done: false });
+  const out = await call();
+  steps.forEach((label, i) => onEvent({ type: "report_progress", step: i + 1, label, done: true }));
+  onEvent({ type: "report_updated", report: adaptReport(out.report, await getData(out.report.report_id)) });
+  onEvent({ type: "done", status: "completed" });
+}
+
 const realApi: ResearchApi = {
   list: () => authFetch(BASE).then((r) => json<ApiReportSummary[]>(r)).then((rows) => rows.map(adaptSummary)),
-  get: (id) => authFetch(`${BASE}/${enc(id)}`).then((r) => json<ApiReport>(r)).then(adaptReport),
-  create: (body) => send(BASE, "POST", body).then((r) => json<ApiReport>(r)).then(adaptReport),
+  get: async (id) => {
+    const [rep, data] = await Promise.all([authFetch(`${BASE}/${enc(id)}`).then((r) => json<ApiReport>(r)), getData(id)]);
+    return adaptReport(rep, data);
+  },
+  create: (body) => send(BASE, "POST", body).then((r) => json<ApiReport | { report: ApiReport }>(r)).then(fromBody),
   patchSection: (id, sid, body) =>
     send(`${BASE}/${enc(id)}/sections/${enc(sid)}`, "PATCH", {
       ...(body.view !== undefined ? { view_text: body.view } : {}),
-      ...(body.facts ? { fact_text: joinFacts(body.facts) } : {}),
-      edition: body.edition ?? "advisor",
-    }).then((r) => json<ApiReport>(r)).then(adaptReport),
-  patchHouseView: (id, asset, body) =>
-    send(`${BASE}/${enc(id)}/house-view/${enc(asset)}`, "PATCH", { view: body.stance, reason: body.reason, evidence: body.evidence })
-      .then((r) => json<ApiReport>(r)).then(adaptReport),
+      ...(body.facts ? { fact_text: body.facts.map((f) => `${f.text}${f.sources.map((s) => `[${s}]`).join("")}`).join("\n") } : {}),
+    }).then((r) => json<{ report: ApiReport }>(r)).then((b) => realApi.get(b.report.report_id)),
+  patchHouseView: async (id, asset, body) => {
+    const cur = await authFetch(`${BASE}/${enc(id)}`).then((r) => json<ApiReport>(r));
+    const views = (cur.house_view?.items ?? []).map((i) =>
+      i.asset_class === asset
+        ? { asset_class: asset, view: body.stance, reason: body.reason, evidence: body.evidence }
+        : { asset_class: i.asset_class, view: i.view, reason: i.reason, evidence: i.evidence });
+    await send(`${BASE}/${enc(id)}/house-view`, "PUT", { views }).then((r) => json<unknown>(r));
+    return realApi.get(id);
+  },
   answerQuestion: (id, qid, answer) =>
-    send(`${BASE}/${enc(id)}/review/${enc(qid)}/reply`, "POST", { reply: answer }).then((r) => json<ApiReport>(r)).then(adaptReport),
-  run: (kind, id, onEvent) => streamEvents(`${BASE}/${enc(id)}/${RUN_PATH[kind]}`, {}, adaptEvent(onEvent)),
-  rewrite: (id, sid, instruction, onEvent) => streamEvents(`${BASE}/${enc(id)}/sections/${enc(sid)}/rewrite`, { instruction }, adaptEvent(onEvent)),
-  decide: (actionId, sessionId, approve, onEvent) => streamEvents(`/api/actions/${enc(actionId)}`, { session_id: sessionId, approve }, adaptEvent(onEvent)),
-  chat: (sessionId, message, onEvent) => streamEvents("/api/chat", { session_id: sessionId, message }, adaptEvent(onEvent)),
+    send(`${BASE}/${enc(id)}/review/${enc(qid)}/answer`, "POST", { answer }).then((r) => json<{ report: ApiReport }>(r)).then(() => realApi.get(id)),
+  run: (kind, id, onEvent) => {
+    if (kind === "review")
+      return asEvents(["讀報告與 facts", "找可能被質疑的地方", "提出問題"], onEvent, () => send(`${BASE}/${enc(id)}/review`, "POST", {}).then((r) => json<{ report: ApiReport }>(r)));
+    if (kind === "client")
+      return asEvents(["產生客戶版", "客戶版規則檢查", "送法遵（流程 C）"], onEvent, () => send(`${BASE}/${enc(id)}/client`, "POST", {}).then((r) => json<{ report: ApiReport }>(r)));
+    return streamEvents(`${BASE}/${enc(id)}/${kind}`, {}, adaptEvent(onEvent));
+  },
+  rewrite: (id, sid, instruction, onEvent) =>
+    streamEvents(`${BASE}/${enc(id)}/chat`, { message: `請重寫段落 ${sid}：${instruction}（只改這一段，事實句保留出處）` }, adaptEvent(onEvent)),
+  decide: (id, approve, comment, onEvent) => streamEvents(`${BASE}/${enc(id)}/publish/decision`, { approve, comment }, adaptEvent(onEvent)),
+  chat: (id, message, onEvent) => streamEvents(`${BASE}/${enc(id)}/chat`, { message }, adaptEvent(onEvent)),
+  syncCompliance: (id) => send(`${BASE}/${enc(id)}/compliance/sync`, "POST", {}).then((r) => json<{ report: ApiReport }>(r)).then(() => realApi.get(id)),
 };
 
 /** ?demo=1：網址列的 query 或 hash 裡的 query 都算 */
@@ -99,7 +124,6 @@ export function isDemo(params?: Record<string, string>): boolean {
   const q = window.location.hash.split("?")[1] ?? "";
   return new URLSearchParams(q).get("demo") === "1";
 }
-
 
 export function researchApi(demo: boolean): ResearchApi {
   return demo ? mockApi : realApi;

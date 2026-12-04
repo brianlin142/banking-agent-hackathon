@@ -334,7 +334,7 @@ export const mockApi: ResearchApi = {
   async patchSection(id, sid, body) {
     await sleep(200);
     const r = get(id);
-    const list = body.edition === "client" ? r.client_version?.sections ?? [] : r.sections;
+    const list = r.sections;
     const s = list.find((x) => x.section_id === sid);
     if (!s) throw new Error("找不到段落");
     if (r.locked) throw new Error("報告已發布，不能修改");
@@ -343,7 +343,7 @@ export const mockApi: ResearchApi = {
     s.updated_by = "researcher";
     const forecast = /上看|目標價|將漲到|點位/.test(s.view);
     s.problems = forecast ? [{ rule_id: "R-RS04", severity: "BLOCK", message: "價位預測", quote: s.view.match(/上看\S{0,4}|目標價|將漲到|點位/)?.[0] }] : [];
-    if (body.edition !== "client") {
+    {
       r.check = check((r.check?.round ?? 0) + 1, forecast ? { "R-RS04": { severity: "BLOCK", message: "觀點區出現價位預測", section_id: sid, quote: s.problems[0]?.quote ?? null } } : {});
       r.check_history.push(r.check);
       // 研究員直接改了審稿題對應的段落 → 那段的題目標為「已改段落」
@@ -546,8 +546,11 @@ export const mockApi: ResearchApi = {
     updated();
     onEvent({ type: "done", status: "completed" });
   },
-  async decide(actionId, _sessionId, approve, onEvent) {
-    const r = Object.values(store).find((x) => x.publish.pending_action?.action_id === actionId);
+  async syncCompliance(id) {
+    return mockApi.get(id);
+  },
+  async decide(reportId, approve, _comment, onEvent) {
+    const r = Object.values(store).find((x) => x.report_id === reportId && x.publish.pending_action);
     if (!r) throw new Error("確認卡已失效");
     const { tool, updated } = emitter(onEvent, r);
     r.publish.pending_action = null;

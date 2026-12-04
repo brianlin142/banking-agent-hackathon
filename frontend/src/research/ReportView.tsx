@@ -190,7 +190,7 @@ export function ReportView({ report, edition, editable, busy, focus, onSaveView,
       )}
       {list.map((s) => (
         <Section key={`${edition}-${s.section_id}`} s={s} report={report} busy={busy} focused={focus === s.section_id}
-          editable={editable && edition === "advisor"}
+          editable={editable && edition === "advisor" && s.key !== "cover" && s.key !== "appendix"}
           onSaveView={(t) => onSaveView(s.section_id, t)} onRewrite={(t) => onRewrite(s.section_id, t)} />
       ))}
       {edition === "client" && cv && cv.disclaimers.length > 0 && (

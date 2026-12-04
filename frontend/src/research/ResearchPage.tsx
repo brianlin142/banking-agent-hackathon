@@ -132,9 +132,12 @@ export function ResearchPage({ params, view }: { params: Record<string, string>;
   const reviewing = report?.client_version?.compliance_status === "reviewing";
   useEffect(() => {
     if (!reviewing || busy) return;
-    const t = window.setInterval(() => { loadReport(ridRef.current); loadList(); }, 5000);
+    const t = window.setInterval(() => {
+      api.syncCompliance(ridRef.current).then((nr) => setReport((old) => (old ? { ...nr, news: old.news, macro: old.macro } : nr))).catch(() => undefined);
+      loadList();
+    }, 5000);
     return () => window.clearInterval(t);
-  }, [reviewing, busy, loadReport, loadList]);
+  }, [reviewing, busy, api, loadList]);
 
   const pushChat = (r: ChatItem["role"], text: string) => setChat((c) => [...c, { id: seq.current++, role: r, text }]);
 
@@ -149,7 +152,10 @@ export function ResearchPage({ params, view }: { params: Record<string, string>;
         });
         break;
       case "report_updated":
-        setReport(e.report);
+        // 串流中的報告沒有右欄資料（新聞、總經、快照另一支 API）：沿用畫面上已有的
+        setReport((old) => (old && old.report_id === e.report.report_id && !e.report.news.length
+          ? { ...e.report, news: old.news, macro: old.macro, snapshot: e.report.snapshot.length ? e.report.snapshot : old.snapshot }
+          : e.report));
         setPendingCard(e.report.publish.pending_action);
         break;
       case "section_updated":
@@ -212,15 +218,14 @@ export function ResearchPage({ params, view }: { params: Record<string, string>;
 
   const decide = (approve: boolean) => {
     if (!report || !pendingCard) return;
-    const id = pendingCard.action_id;
     setPendingCard(null);
-    stream("decide", approve ? "（研究主管按下確認）" : "（研究主管按下取消）", (h) => api.decide(id, report.session_id, approve, h));
+    stream("decide", approve ? "（研究主管按下確認）" : "（研究主管按下取消）", (h) => api.decide(report.report_id, approve, "", h));
   };
 
   const saveView = async (sid: string, text: string) => {
     if (!report) return;
     try {
-      const r = await api.patchSection(report.report_id, sid, { view: text, edition });
+      const r = await api.patchSection(report.report_id, sid, { view: text });
       setReport(r);
       setNotice(`已儲存；重新檢查：BLOCK ${r.check?.block_count ?? 0}、WARN ${r.check?.warn_count ?? 0}`);
       loadList();
@@ -249,7 +254,7 @@ export function ResearchPage({ params, view }: { params: Record<string, string>;
     const turnId = seq.current++;
     setTurns((ts) => [...ts, { id: turnId, question: text, events: [] }]);
     try {
-      await api.chat(report.session_id, text, (e) => {
+      await api.chat(report.report_id, text, (e) => {
         if (AGENT_TYPES.has(e.type)) setTurns((ts) => ts.map((t) => (t.id === turnId ? { ...t, events: [...t.events, e as AgentEvent] } : t)));
         if (e.type === "message") pushChat("assistant", e.text);
         if (e.type === "error") pushChat("error", e.message);
@@ -355,6 +360,14 @@ export function ResearchPage({ params, view }: { params: Record<string, string>;
                   </div>
                 )}
                 <div className={`rs-next${next.key ? " go" : ""}`}>{busy ? "AI 處理中…看右側進度" : `下一步：${next.text}`}</div>
+                {canEdit && hasDraft && !r.gates.can_publish && r.status !== "published" && !r.publish.pending_action && r.gates.reasons.length > 0 && (
+                  <div className="rs-why">
+                    還不能送發布：{r.gates.reasons.join("；")}
+                    {cv?.compliance_case_id && cv.compliance_status !== "signed" && (
+                      <a href={href("compliance", { case: cv.compliance_case_id })}>到法遵檢核看案件 {cv.compliance_case_id} →</a>
+                    )}
+                  </div>
+                )}
                 {notice && <div className="rs-notice" onClick={() => setNotice("")}>{notice}</div>}
                 {r.status === "published" && (
                   <div className="rs-published">

@@ -390,9 +390,16 @@ export interface ApiReport {
   published_at: string;
   locked: boolean;
   session_id: string;
-  /** 以下後端還沒有（回報列為需要）：等主管確認的發布確認卡、知識庫文件 ID */
-  pending_action?: PublishInfo["pending_action"];
-  kb_doc_id?: string;
+  // ---- E2 的工作狀態（tools/research_workbench.py public()）----
+  progress: { step: number; label: string; done: boolean }[];
+  checks: unknown[];
+  edits_since_check: number;
+  review_runs: number;
+  client_check: ApiCheck | null;
+  client_pages: unknown;
+  publish_request: { action_id: string; session_id?: string; card: { title: string; fields: CardField[]; notice?: string } } | null;
+  publish_problems: string[];
+  risk: unknown;
 }
 
 export interface ApiReportSummary {
@@ -406,4 +413,17 @@ export interface ApiReportSummary {
   author: string;
   updated_at: string;
   locked: boolean;
+}
+
+/** GET /api/research/reports/{id}/data：右欄「資料」 */
+export interface ApiData {
+  as_of: string;
+  snapshot: {
+    rows: { series_id: string; name: string; group?: string; return_1m: number; return_3m: number; return_ytd: number; return_1y: number;
+      vol_1y: number; mdd_1y: number; rank_1m: number }[];
+  } & Record<string, unknown>;
+  moves: ApiMove[];
+  news: { news_id: string; date: string; title: string; body: string; topics: string[]; asset_classes: string[]; source: string; cited: boolean }[];
+  macro: { indicator_id: string; name: string; unit: string; latest: number; previous: number; released_on: string }[];
+  house_view_prev: { report_id: string; as_of: string; items: { asset_class: AssetClass; label: string; view: Stance; reason: string }[] };
 }
